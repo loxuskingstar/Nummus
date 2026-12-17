@@ -80,7 +80,7 @@ def cmd_load(a):
         for u in doc["users"]:
             uid = u["user"]["id"]
             if a.replace:
-                for t, col in (("items", "user_id"), ("images", "user_id"), ("meta", "user_id"), ("events", "user_id")):
+                for t, col in (("items", "user_id"), ("images", "user_id"), ("meta", "user_id"), ("events", "user_id"), ("conflicts", "user_id")):
                     c.execute(f"DELETE FROM {t} WHERE {col}=?", (uid,))
             c.execute("INSERT INTO users(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
                       (uid, json.dumps(u["user"], ensure_ascii=False)))

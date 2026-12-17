@@ -23,6 +23,7 @@ services:
       NUMMUS_WEBDAV_USER: ${NUMMUS_WEBDAV_USER:-}
       NUMMUS_WEBDAV_PASSWORD: ${NUMMUS_WEBDAV_PASSWORD:-}
       NUMMUS_WEBDAV_EVERY_HOURS: ${NUMMUS_WEBDAV_EVERY_HOURS:-24}
+      NUMMUS_WEBDAV_KEEP_WEEKS: ${NUMMUS_WEBDAV_KEEP_WEEKS:-0}
     volumes:
       # Tout ce qui doit survivre ou migrer : data/db, data/logs, data/backups
       - ./data:/data

@@ -33,8 +33,8 @@ function qrSVG(text,margin=1){
 function openFromHash(){
  const m=location.hash.match(/^#item=(.+)$/);if(!m)return;
  const id=decodeURIComponent(m[1]);
+ hist(false,spot());
  if(state.items.some(i=>i.id===id))openDetail(id);else toast('Fiche introuvable dans ce profil');
- history.replaceState(null,'',location.pathname+location.search);
 }
 addEventListener('hashchange',()=>{if(state)openFromHash()});
 
@@ -50,7 +50,7 @@ function lblItems(){
 }
 function lblItemsRaw(){
  if(LBL.src==='sel'&&ui.picked.size)return[...ui.picked].map(id=>state.items.find(i=>i.id===id)).filter(Boolean).map(it=>({it}));
- if(LBL.src==='filtered'&&ui.lastResults.length)return ui.lastResults.filter(i=>i.status!=='wish').map(it=>({it}));
+ if(LBL.src==='filtered'&&ui.lastResults.length)return ui.lastResults.map(id=>state.items.find(i=>i.id===id)).filter(i=>i&&i.status!=='wish').map(it=>({it}));
  if(LBL.src==='ctr'){
   const c=ctrOf(LBL.ctr);if(!c)return[];
   return [...new Set([...Object.keys(c.occ||{}),...Object.keys(c.more||{})])].flatMap(n=>cellGroups(c,n).map(g=>({n:+n,it:g.it,c}))).sort((a,b)=>a.n-b.n);

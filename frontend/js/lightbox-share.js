@@ -3,10 +3,10 @@
 let LB=null;
 function openLightbox(itemId,mid){
  const it=state.items.find(i=>i.id===itemId);if(!it||!(it.imgs||[]).length)return;
- LB={it,imgs:it.imgs,i:Math.max(0,it.imgs.findIndex(m=>m.id===mid)),s:1,fit:1,x:0,y:0};
- $('#lb').hidden=false;document.body.style.overflow='hidden';lbShow();
+ ovFrom('lb',!LB);LB={it,imgs:it.imgs,i:Math.max(0,it.imgs.findIndex(m=>m.id===mid)),s:1,fit:1,x:0,y:0};
+ $('#lb').hidden=false;lbShow();ovSync();
 }
-function closeLB(){LB=null;const e=$('#lb');e.hidden=true;e.innerHTML='';if($('#modal').hidden&&$('#modal2').hidden)document.body.style.overflow=''}
+function closeLB(){LB=null;const e=$('#lb');e.hidden=true;e.innerHTML='';ovSync('lb')}
 function lbApply(){if(!LB)return;const t=`translate(-50%,-50%) translate(${LB.x}px,${LB.y}px) scale(${LB.s})`;$$('#lbst>.lbl2').forEach(e=>e.style.transform=t)}
 function lbFit(){const st=$('#lbst'),im=$('#lbimg');if(!LB||!st||!im||!im.naturalWidth)return;$$('#lbst>.lbl2').forEach(e=>{e.style.width=im.naturalWidth+'px';e.style.height=im.naturalHeight+'px'});LB.fit=Math.min(st.clientWidth/im.naturalWidth,st.clientHeight/im.naturalHeight);LB.s=LB.fit;LB.x=LB.y=0;lbApply()}
 function lbZoom(f,cx=0,cy=0){if(!LB)return;const s=Math.min(Math.max(LB.s*f,LB.fit),Math.max(8,LB.fit*8)),r=s/LB.s;LB.x=cx-(cx-LB.x)*r;LB.y=cy-(cy-LB.y)*r;LB.s=s;if(s<=LB.fit*1.001)LB.x=LB.y=0;lbApply()}

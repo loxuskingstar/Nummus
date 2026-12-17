@@ -10,6 +10,7 @@ function addModule(key,label,icon,desc,opts={}){
  if(opts.module!==null&&desc)MODULE_INFO[opts.module||key]=[label,desc];
  if(opts.view)EXT.views[key]=opts.view;if(opts.after_)EXT.after[key]=opts.after_;
 }
+const ACT_FORM={};   // actions déclarées par view-list.js et forms.js, chargés avant ACT (actions.js les reprend)
 let view='home';
 const emptyFilters=()=>({q:'',cat:'',type:'',country:'',metal:'',grade:'',yearMin:'',yearMax:'',valueMin:'',valueMax:'',tag:'',trade:false,storage:'',nostorage:false});
 const ui={menu:false,filters:emptyFilters(),sort:'recent',showFilters:false,selecting:false,picked:new Set(),lastResults:[],atlas:{type:'',wish:false,sel:null},tl:{from:null,to:null,type:'',wish:false,country:null},gloss:{q:'',letter:''}};
@@ -24,12 +25,49 @@ const folderOf=v=>state.folders.find(f=>'folder:'+f.id===v);
 const listStatus=()=>view==='wishlist'?'wish':view==='collection'?'owned':view==='favorites'?'all':view.startsWith('cat:')?'all':((folderOf(view)||{}).status||'owned');
 const viewBase=()=>pool().filter(i=>matchItem(i,{status:listStatus(),cat:curCat()})&&(view!=='favorites'||i.fav));
 const activeFilterCount=()=>['metal','grade','yearMin','yearMax','valueMin','valueMax','tag','trade','storage','nostorage'].filter(k=>!!ui.filters[k]).length;
+/* ---------- historique du navigateur : « Retour » revient à la vue précédente (filtres, tri, défilement) ou ferme la fenêtre ouverte ---------- */
+let NAV_SKIP=false;
+const viewURL=v=>'#/'+v;
+const spot=()=>({v:view,f:{...ui.filters},s:ui.sort,p:ui.showFilters,y:Math.round(scrollY),n:ui.shown||0});
+const hist=(push,st)=>{try{history[push?'pushState':'replaceState'](st,'',viewURL(view))}catch(e){}};
+const onOverlay=()=>!!(history.state&&history.state.ov);
+const navSave=()=>hist(false,onOverlay()?{...spot(),ov:1}:spot());
+/* une seule entrée d'historique pour toutes les fenêtres superposées ; retirée (au tour suivant) quand la dernière se ferme */
+function navOverlay(open){
+ if(open){if(!onOverlay()){navSave();hist(true,{...spot(),ov:1})}return}
+ setTimeout(()=>{if(!ovTop()&&onOverlay()){NAV_SKIP=true;history.back()}},0);
+}
+function restoreView(s){
+ view=s.v;ui.filters=Object.assign(emptyFilters(),s.f);ui.sort=s.s||'recent';ui.showFilters=!!s.p;ui.selecting=false;ui.picked.clear();ui.menu=false;ui.wantShown=s.n||0;
+ render();const y=s.y||0;scrollTo(0,y);requestAnimationFrame(()=>scrollTo(0,y));
+}
+const knownView=v=>NAV.some(n=>n[0]===v)||/^(folder|cat):/.test(v)||!!EXT.views[v.split(':')[0]];
+/* ouverture ou rechargement de la page */
+function navBoot(){
+ try{history.scrollRestoration='manual'}catch(e){}
+ const m=location.hash.match(/^#\/(.+)$/),v=m&&decodeURIComponent(m[1]),s=history.state;
+ if(v&&knownView(v)){if(s&&s.v===v)restoreView(s);else{view=v;render()}}else render();
+ if(!location.hash.startsWith('#item='))hist(false,spot());
+}
+addEventListener('popstate',e=>{
+ if(NAV_SKIP){NAV_SKIP=false;return}
+ if(!state||location.hash.startsWith('#item='))return;
+ if(ovTop()){ovClose();if(ovTop())navOverlay(true);return}
+ const s=e.state;
+ if(s&&s.ov){NAV_SKIP=true;history.back();return}
+ if(s&&s.v){restoreView(s);return}
+ const m=location.hash.match(/^#\/(.+)$/);if(m&&knownView(decodeURIComponent(m[1])))restoreView({v:decodeURIComponent(m[1])});
+});
+addEventListener('pagehide',()=>{if(state)navSave()});
+
 function go(v,opts={}){
+ const moved=v!==view||!!opts.filters;if(moved&&!onOverlay())navSave();
+ ui.wantShown=0;
  view=v;ui.filters=emptyFilters();ui.sort=v==='wishlist'?'prio':'recent';ui.selecting=false;ui.picked.clear();ui.atlas.sel=null;ui.tl.country=null;ui.showFilters=false;
  ui.menu=false;const f=folderOf(v);if(f){Object.assign(ui.filters,clone(f.filters||{}));ui.sort=f.sort||'recent'}
  const cc=catOf(v);if(cc)ui.filters.cat=cc.id;
  if(opts.filters){Object.assign(ui.filters,opts.filters);ui.showFilters=true}
- render();scrollTo(0,0);
+ render();scrollTo(0,0);hist(moved&&!onOverlay(),spot());
 }
 
 function applyTheme(){
@@ -45,8 +83,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>state
 const PRIMARY=['home','collection'];
 /* groupes du menu haut : un module inconnu (ajouté plus tard) tombe dans le dernier groupe */
 const NAV_GROUPS=[
- ['build','Constituer','layers',['entry','wishlist','favorites','catalogs','series','quick','doubles']],
- ['explore','Explorer','globe',['atlas','timeline','mints','explore','timemachine']],
+ ['build','Constituer','layers',['entry','wishlist','favorites','catalogs','series','notes','quick','doubles']],
+ ['explore','Explorer','globe',['histoire','atlas','empires','timeline','mints','explore','timemachine']],
  ['analyse','Analyser','chart',['stats','report','insights','badges','tools']],
  ['manage','Gérer','slots',['storage','labels','expos','journal','audit','trash']]];
 const navGroupOf=k=>(NAV_GROUPS.find(g=>g[3].includes(k))||NAV_GROUPS[NAV_GROUPS.length-1])[0];

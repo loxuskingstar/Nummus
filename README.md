@@ -24,7 +24,7 @@ nummus/
 │   │   ├── cli.py         #   info · migrate · backup · dump · load
 │   │   ├── security.py    #   authentification HTTP Basic facultative
 │   │   └── config.py      #   lecture de l'environnement
-│   └── tests/             #   17 tests (API, migrations, sauvegardes, export/import)
+│   └── tests/             #   tests (API, sécurité, synchronisation, migrations, sauvegardes, export/import)
 └── frontend/              # interface statique, sans étape de build
     ├── index.html, config.js, manifest.webmanifest, sw.js
     ├── css/               #   base, gallery, layout, print, polish, features
@@ -52,13 +52,16 @@ Le dossier `./data` doit appartenir à l'utilisateur indiqué par `NUMMUS_UID`/`
 | `NUMMUS_BACKUP_EVERY_HOURS` / `NUMMUS_BACKUP_KEEP` | Sauvegarde automatique toutes les N heures **si la base a changé** (0 = désactivée) ; nombre de copies conservées. |
 
 | `NUMMUS_WEBDAV_URL` / `_USER` / `_PASSWORD` / `_EVERY_HOURS` | Copie JSON de chaque profil vers un WebDAV, **faite par le serveur** si la base a changé. Aucun mot de passe dans le navigateur. |
-| `NUMMUS_TRUST_PROXY` | À activer derrière un proxy inverse : la limite de 10 mots de passe erronés en 5 minutes (réponse 429) utilise alors `X-Forwarded-For`. |
+| `NUMMUS_WEBDAV_KEEP_WEEKS` | Garde en plus N copies hebdomadaires tournantes sur le WebDAV (défaut 0). |
+| `NUMMUS_TRUST_PROXY` | Nombre de proxys inverses devant le serveur (en général `1`) : la limite de 10 mots de passe erronés en 5 minutes (réponse 429) utilise alors `X-Forwarded-For`, lu à partir de la droite. |
 
 Autres réglages (facultatifs, voir `backend/app/config.py`) : `NUMMUS_PRICES_URL`, `NUMMUS_FX_URL`, `NUMMUS_PRICES_TTL`, `NUMMUS_MAX_IMAGE_MB`.
 
 ## Sécurité : ce qui est (et n'est pas) protégé
 
 - Le **mode vitrine** est un confort d'affichage, **pas une sécurité** : le masquage des prix et champs privés est fait dans le navigateur, l'API renvoie tout à qui est authentifié. Pour exposer une collection, utilisez l'authentification Basic et un accès réseau restreint.
+- Les sessions sont signées avec une clé aléatoire gardée dans `data/session.key` ; supprimer ce fichier et redémarrer déconnecte tout le monde.
+- Une `Content-Security-Policy` limite l’interface à ses propres scripts et styles.
 - En-têtes `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, compression gzip ; images servies en `Content-Security-Policy: sandbox` ; seuls JPEG, PNG, WebP, GIF, AVIF et PDF sont acceptés en téléversement.
 - Les mots de passe WebDAV et clés Numista ne sont plus inclus dans les exports JSON ; en mode serveur ils restent côté serveur.
 - **Chiffrement** : Réglages > Chiffrement exporte en AES-256-GCM (clé dérivée par PBKDF2). Le mot de passe n'est jamais stocké ni récupérable. La base locale du navigateur n'est pas chiffrée.
@@ -105,6 +108,7 @@ Les modules s'activent ou se désactivent dans *Réglages → Modules* ; les don
 | **Pièce du jour** | Sur l'accueil, cinq modes (hasard, récente, peu consultée, fiche à compléter, pays peu représenté). |
 | **Expositions** | Salles, textes, légendes ; aperçu ; export en **un fichier HTML autonome** sans prix, valeurs, provenance, emplacement ni notes. |
 | **Ateliers monétaires** | Carte des ateliers déduits du champ « Atelier », filtre par période, positions approximatives signalées, ateliers inconnus à placer à la main. |
+| **Billets** | Album par pays et par série avec recto/verso, taille réelle à l’écran (échelle réglable), personnages et lieux représentés, lecture des numéros de série (radar, échelle, solide…) et origine des billets en euros d’après leur numéro. |
 | **Pistes et diversité** | Écarts de poids/diamètre, métal ou variété divergents entre vos propres fiches, comparaison visuelle de deux exemplaires ; indicateurs de diversité et objectifs, tous descriptifs. |
 
 ### Limites assumées
@@ -160,19 +164,26 @@ Ajouter un tuple `(n, "description", SQL ou fonction python(conn))` à la fin de
 - Backend : `cd backend && pytest`.
 - Logique pure du frontend (recherche, utilitaires) : `node --test frontend/tests/*.test.js`.
 - Lint : `npm install && npm run lint` (ESLint, règle `no-undef` avec la liste des globales générée par `npm run globals`) ; formatage `npm run format` (Prettier, à utiliser sur les fichiers que vous modifiez, sans reformatage global).
-- Intégration continue : `.github/workflows/ci.yml` lance pytest, les tests JS et `docker build`.
+- Intégration continue : `.github/workflows/ci.yml` lance pytest, les tests JS, le lint et `docker build`.
 
 ## Composants tiers
 
 qrcode-generator 1.4.4 (MIT, `frontend/vendor/qrcode.js`), d3, topojson-client, KaTeX.
 
+Frontières historiques (`frontend/vendor/frontieres/`) : [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria), Seshat Global History Databank, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), simplifiées et découpées par période avec `tools/build-frontieres.py` ; noms français tirés de Wikidata (CC0). Les extraits Wikipédia joints aux fiches restent sous CC BY-SA 4.0, avec leur lien. Pouvoir d’achat : coefficients de l’INSEE et séries de prix et de salaires du comité Fourastié-Sauvy.
+
 
 ## Fonctions récentes
 
+- **Histoire** (Explorer › Histoire) : pour chaque fiche, une page « récit » qui réunit le souverain et l’époque, des événements de contexte, le territoire d’alors, la légende décodée (latin, abréviations royales, lettres d’atelier), ce que valait la pièce (France depuis 1875, quelques repères romains), sa famille de monnaies et ses unions monétaires, son voyage sur une carte, des repères posés sur la photo, votre propre récit et des extraits de Wikipédia joints avec leur source. Onglets : frise, personnages (souverains, graveurs, figures des billets), familles, parcours guidés, grands trésors et décodeur. Les rapprochements automatiques sont signalés comme tels. Wikipédia n’est interrogée que sur demande, avec les seuls mots cherchés. Les données de référence sont dans `frontend/js/data-histoire.js` ; `node tools/check-histoire.js` vérifie que toutes les pages Wikipédia citées existent.
+- **Atlas historique** (Explorer › Atlas historique) : vos pièces sur la carte politique de leur année, de l’Antiquité à 2024, avec défilement d’année en année. Une pièce est placée à son atelier, sinon au centre de son pays actuel (indiqué comme approximatif).
 - **Connexion par session** (`NUMMUS_AUTH_MODE=session`), changement de mot de passe et déconnexion dans Réglages (le mot de passe modifié est stocké haché dans `data/auth.json`).
 - **Restauration** d'une sauvegarde depuis Réglages (une copie `pre-restore-…` de l'état courant est faite avant) et contrôle d'intégrité de la base.
 - **Liens de partage** en lecture seule pour les expositions (`/s/<jeton>`, révocables, avec expiration facultative).
 - **Historique par fiche** (depuis le journal d'opérations), **audit de la collection**, **rapport mensuel**, dossier d'assurance en un clic.
 - **Saisie et import** : tableau avec collage depuis un tableur, photos, import CSV/TSV/Excel (.xlsx) avec correspondance des colonnes, alerte de doublon.
 - **Palette de commandes** (Ctrl/⌘+K) et **interface simple / avancée**.
-- **Mode hors ligne** (mode serveur) : miroir local complet et file d'attente des écritures rejouée au retour du réseau. Pas de résolution de conflit : la dernière écriture rejouée l'emporte.
+- **Mode hors ligne** (mode serveur) : miroir local complet et file d'attente des écritures rejouée au retour du réseau. Si une fiche a été modifiée sur deux appareils, la dernière écriture s'applique et l'autre version est gardée : *Audit → Versions en conflit*.
+- **Navigation** : le bouton Précédent du navigateur revient à la vue d'avant et ferme les fenêtres ; un brouillon de fiche non enregistré est proposé à la réouverture (texte seulement).
+- **Scanner une étiquette** (recherche rapide ou palette) : lit le QR d'une étiquette avec l'appareil photo, si le navigateur sait lire les QR codes ; HTTPS requis. Sinon, l'appareil photo du téléphone ouvre la même fiche.
+- **Numista** : complète aussi souverain, graveurs, série, atelier, légendes, commentaire (avec sa source) et propose de choisir le millésime.

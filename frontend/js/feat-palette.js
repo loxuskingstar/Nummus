@@ -8,6 +8,7 @@ function palCommands(){
  const c=[],al=NAV.filter(navAllowed);
  groupedNav().forEach(([g,l])=>l.forEach(n=>c.push({t:n[1],s:g[1],ic:n[2],run:()=>go(n[0])})));
  al.filter(n=>PRIMARY.includes(n[0])||n[0]==='settings').forEach(n=>c.push({t:n[1],s:'Aller à',ic:n[2],run:()=>go(n[0])}));
+ c.push({t:'Scanner une étiquette',s:'Action',ic:'qr',run:()=>openScan(),k:'qr code camera appareil photo'});
  if(!vit()){
   c.push({t:'Ajouter une pièce ou un billet',s:'Action',ic:'plus',run:()=>ACT.add({dataset:{status:'owned'}}),k:'nouveau creer ajouter'},
    {t:'Ajouter à la wishlist',s:'Action',ic:'star',run:()=>ACT.add({dataset:{status:'wish'}}),k:'souhait'},

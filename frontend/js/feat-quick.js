@@ -42,6 +42,7 @@ function qkRun(text){
 function viewQuick(){
  return `<header class="head"><div><h1>Recherche éclair</h1><p class="sub">Tapez ce que vous avez devant vous. Aucune connexion nécessaire.</p></div></header>
  <label class="search qkbig">${ic('search')}<input id="qk_q" value="${esc(QK.q)}" placeholder="ex. 20 francs 1951, denier auguste, 2 euros 2015 monaco" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="search"></label>
+ <p style="margin:10px 0 0"><button class="btn" data-act="scanOpen">${ic('qr',16)} Scanner une étiquette</button></p>
  <div id="qk_res" style="margin-top:14px"></div>`;
 }
 document.addEventListener('input',e=>{if(e.target.id==='qk_q')qkRun(e.target.value)});

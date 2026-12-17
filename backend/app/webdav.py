@@ -1,6 +1,7 @@
 """Synchronisation WebDAV exécutée par le serveur : un export JSON par profil est déposé périodiquement
 (uniquement si la base a changé), avec les identifiants lus dans l'environnement. Le navigateur ne manipule
 donc plus de mot de passe WebDAV (et plus de CORS)."""
+import json
 import logging
 import re
 import threading
@@ -29,6 +30,16 @@ def _db_mtime() -> float:
     return max((p.stat().st_mtime for p in ps if p.exists()), default=0.0)
 
 
+def file_names(users: list[dict]) -> list[str]:
+    """Un nom de fichier par profil, lisible et unique (deux profils homonymes ne s'écrasent pas)."""
+    def slug(v: str) -> str:
+        return re.sub(r"[^A-Za-z0-9_.-]+", "-", v).strip("-")
+    names = [slug(str(u.get("name") or "")) or slug(str(u.get("id") or "")) or "profil" for u in users]
+    low = [n.lower() for n in names]
+    return [n if low.count(n.lower()) == 1 else f"{n}-{slug(str(u.get('id') or i))}"
+            for i, (n, u) in enumerate(zip(names, users))]
+
+
 def push_all(force: bool = False) -> int:
     """Envoie un fichier par profil. Renvoie le nombre de profils envoyés."""
     if not enabled():
@@ -42,11 +53,14 @@ def push_all(force: bool = False) -> int:
     n = 0
     try:
         with httpx.Client(timeout=60, auth=auth) as cl:
-            for u in doc["users"]:
-                name = re.sub(r"[^A-Za-z0-9_.-]+", "-", (u["user"].get("name") or u["user"].get("id") or "profil")).strip("-") or "profil"
-                one = {**doc, "users": [u]}
-                r = cl.put(f"{base}nummus-{name}.json", json=one)
-                r.raise_for_status()
+            for u, name in zip(doc["users"], file_names([u["user"] for u in doc["users"]])):
+                one = json.dumps({**doc, "users": [u]}, ensure_ascii=False).encode()
+                targets = [f"nummus-{name}.json"]
+                if config.WEBDAV_KEEP_WEEKS > 0:   # fichiers tournants : la semaine N+K réécrit celle de la semaine N
+                    week = int(time.time() // (7 * 86400)) % config.WEBDAV_KEEP_WEEKS + 1
+                    targets.append(f"nummus-{name}-semaine{week}.json")
+                for t in targets:
+                    cl.put(base + t, content=one, headers={"Content-Type": "application/json"}).raise_for_status()
                 n += 1
         _state.update(last=int(time.time()), error=None, mtime=mt)
     except Exception as e:

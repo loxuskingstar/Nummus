@@ -24,9 +24,10 @@ _fails: dict[str, deque] = defaultdict(deque)   # ip -> horodatages des échecs 
 
 def client_ip(request) -> str:
     if TRUST_PROXY:
-        fwd = request.headers.get("x-forwarded-for", "")
+        # chaque proxy ajoute à droite l'adresse qu'il a vue : seules les N dernières entrées sont fiables
+        fwd = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
         if fwd:
-            return fwd.split(",")[0].strip()
+            return fwd[-min(TRUST_PROXY, len(fwd))]
     return request.client.host if request.client else "?"
 
 

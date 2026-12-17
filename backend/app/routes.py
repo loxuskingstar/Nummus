@@ -1,4 +1,5 @@
 """API REST — contrat attendu par RestAdapter (frontend/js/store.js)."""
+import hashlib
 import json
 import re
 import secrets
@@ -7,7 +8,7 @@ from typing import Any
 
 import httpx
 from fastapi import APIRouter, Body, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from . import backup, config, credentials, migrations, security, webdav
 from .db import connect
@@ -178,7 +179,7 @@ def users_put(uid: str, user: dict = Body(...)):
 def users_delete(uid: str):
     _id(uid)
     with connect() as c:
-        for t in ("items", "images", "meta", "events"):
+        for t in ("items", "images", "meta", "events", "shares", "conflicts"):
             c.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
         c.execute("DELETE FROM users WHERE id=?", (uid,))
     return Response(status_code=204)
@@ -204,7 +205,7 @@ def items_list(uid: str, request: Request):
             items = [i for i in items if _plain(i, k) == p[k].lower()]
     if p.get("q"):
         q = p["q"].lower()
-        items = [i for i in items if q in json.dumps({k: v for k, v in i.items() if k not in ("cover", "imgs")},
+        items = [i for i in items if q in json.dumps({k: v for k, v in i.items() if k not in ("cover", "imgs", "_rev")},
                                                      ensure_ascii=False).lower()]
     return items
 
@@ -219,10 +220,36 @@ def items_get(uid: str, iid: str):
     return _loads(r[0])
 
 
-def _upsert(c, uid: str, it: dict):
+MAX_CONFLICTS = 300   # par profil ; les plus anciennes sont oubliées
+
+
+def _upsert(c, uid: str, it: dict) -> dict | None:
+    """Enregistre une fiche. « _rev » identifie cette version, « _base » (non stocké) celle dont l'appareil est parti.
+    Si la base en contient une autre, un deuxième appareil l'a modifiée entre-temps : l'écriture passe quand même, mais
+    la version écrasée est gardée dans « conflicts ». Sans « _base » (import, script) : pas de contrôle."""
+    clash = None
+    if "_base" in it:
+        base = it.pop("_base")
+        r = c.execute("SELECT data FROM items WHERE user_id=? AND id=?", (uid, it["id"])).fetchone()
+        old = _loads(r[0]) if r else None
+        if old is not None:
+            if it.get("_rev") and old.get("_rev") == it["_rev"]:
+                return None                                   # même écriture rejouée par la file hors ligne
+            if old.get("_rev") != base and {**old, "_rev": 0, "updated": 0} != {**it, "_rev": 0, "updated": 0}:
+                cur = c.execute("INSERT INTO conflicts(user_id,item_id,t,data) VALUES(?,?,?,?)", (uid, it["id"], time.time(), r[0]))
+                c.execute("DELETE FROM conflicts WHERE user_id=? AND seq<=(SELECT seq FROM conflicts WHERE user_id=? "
+                          "ORDER BY seq DESC LIMIT 1 OFFSET ?)", (uid, uid, MAX_CONFLICTS))
+                clash = {"seq": cur.lastrowid, "id": it["id"]}
     c.execute("INSERT INTO items(user_id,id,data,updated) VALUES(?,?,?,?) "
               "ON CONFLICT(user_id,id) DO UPDATE SET data=excluded.data, updated=excluded.updated",
               (uid, it["id"], json.dumps(it, ensure_ascii=False), time.time()))
+    return clash
+
+
+def _written(clashes: list):
+    """204 en temps normal ; 200 avec la liste des versions écrasées sinon."""
+    clashes = [x for x in clashes if x]
+    return JSONResponse({"conflicts": clashes}) if clashes else Response(status_code=204)
 
 
 @router.put("/users/{uid}/items/{iid}", status_code=204)
@@ -230,8 +257,8 @@ def items_put(uid: str, iid: str, item: dict = Body(...)):
     _id(uid), _id(iid)
     item["id"] = iid
     with connect() as c:
-        _upsert(c, uid, item)
-    return Response(status_code=204)
+        c.execute("BEGIN IMMEDIATE")
+        return _written([_upsert(c, uid, item)])
 
 
 @router.post("/users/{uid}/items/bulk", status_code=204)
@@ -241,12 +268,14 @@ def items_bulk(uid: str, payload: dict = Body(...)):
     if not isinstance(items, list):
         raise HTTPException(400, "« items » doit être une liste")
     with connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        out = []
         for it in items:
             if not isinstance(it, dict):
                 raise HTTPException(400, "Fiche invalide")
             _id(str(it.get("id", "")))
-            _upsert(c, uid, it)
-    return Response(status_code=204)
+            out.append(_upsert(c, uid, it))
+        return _written(out)
 
 
 @router.post("/users/{uid}/items/bulk-delete", status_code=204)
@@ -270,6 +299,33 @@ def items_clear(uid: str):
     _id(uid)
     with connect() as c:
         c.execute("DELETE FROM items WHERE user_id=?", (uid,))
+    return Response(status_code=204)
+
+
+# ---------------------------------------------------------------- plusieurs appareils
+@router.get("/users/{uid}/version")
+def user_version(uid: str):
+    """Jeton qui change dès que les fiches ou les préférences du profil changent (pour savoir s'il faut recharger)."""
+    _id(uid)
+    with connect() as c:
+        n, t = c.execute("SELECT COUNT(*), COALESCE(MAX(updated),0) FROM items WHERE user_id=?", (uid,)).fetchone()
+        meta = c.execute("SELECT key,value FROM meta WHERE user_id=? ORDER BY key", (uid,)).fetchall()
+    return {"token": f"{n}:{t}:{hashlib.sha256(repr(meta).encode()).hexdigest()[:16]}"}
+
+
+@router.get("/users/{uid}/conflicts")
+def conflicts_list(uid: str):
+    _id(uid)
+    with connect() as c:
+        rows = c.execute("SELECT seq,item_id,t,data FROM conflicts WHERE user_id=? ORDER BY seq DESC", (uid,)).fetchall()
+    return [{"seq": r[0], "id": r[1], "t": int(r[2] * 1000), "item": _loads(r[3])} for r in rows]
+
+
+@router.delete("/users/{uid}/conflicts/{seq}", status_code=204)
+def conflicts_delete(uid: str, seq: int):
+    _id(uid)
+    with connect() as c:
+        c.execute("DELETE FROM conflicts WHERE user_id=? AND seq=?", (uid, seq))
     return Response(status_code=204)
 
 
@@ -334,6 +390,47 @@ def meta_put(uid: str, key: str, payload: dict = Body(...)):
         c.execute("INSERT INTO meta(user_id,key,value) VALUES(?,?,?) "
                   "ON CONFLICT(user_id,key) DO UPDATE SET value=excluded.value",
                   (uid, key, json.dumps(payload.get("value"), ensure_ascii=False)))
+    return Response(status_code=204)
+
+
+def apply_patch(cur: Any, patch: dict) -> dict:
+    """Applique des changements partiels, pour que deux appareils ne s'effacent pas mutuellement leurs préférences :
+      set   {clé: valeur}                           remplace une clé entière
+      dict  {clé: {set: {k: v}, del: [k]}}          objet, clé par clé
+      list  {clé: {put: [objets], del: [id], order: [id]}}   liste d'objets à identifiant"""
+    cur = dict(cur) if isinstance(cur, dict) else {}
+    cur.update(patch.get("set") or {})
+    for k, ch in (patch.get("dict") or {}).items():
+        d = dict(cur[k]) if isinstance(cur.get(k), dict) else {}
+        d.update(ch.get("set") or {})
+        for x in ch.get("del") or []:
+            d.pop(x, None)
+        cur[k] = d
+    for k, ch in (patch.get("list") or {}).items():
+        gone = set(ch.get("del") or [])
+        by = {x["id"]: x for x in (cur.get(k) or []) if isinstance(x, dict) and "id" in x and x["id"] not in gone}
+        by.update({x["id"]: x for x in ch.get("put") or []})
+        if ch.get("order") is not None:
+            rank = {i: n for n, i in enumerate(ch["order"])}
+            by = {i: by[i] for i in sorted(by, key=lambda i: rank.get(i, len(rank)))}
+        cur[k] = list(by.values())
+    return cur
+
+
+@router.patch("/users/{uid}/meta/{key}", status_code=204)
+def meta_patch(uid: str, key: str, payload: dict = Body(...)):
+    _id(uid)
+    if not KEY_RE.match(key):
+        raise HTTPException(400, "Clé invalide")
+    with connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        r = c.execute("SELECT value FROM meta WHERE user_id=? AND key=?", (uid, key)).fetchone()
+        try:
+            val = apply_patch(_loads(r[0]) if r else {}, payload.get("patch") or {})
+        except (AttributeError, KeyError, TypeError, ValueError):
+            raise HTTPException(400, "Modification invalide")
+        c.execute("INSERT INTO meta(user_id,key,value) VALUES(?,?,?) "
+                  "ON CONFLICT(user_id,key) DO UPDATE SET value=excluded.value", (uid, key, json.dumps(val, ensure_ascii=False)))
     return Response(status_code=204)
 
 
@@ -423,7 +520,7 @@ async def prices(cur: str = "EUR"):
     if _prices["v"] and _prices["cur"] == cur and time.time() - _prices["t"] < config.PRICES_TTL:
         return _prices["v"]
     try:
-        async with httpx.AsyncClient(timeout=15) as cl:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as cl:
             rate = 1.0
             if cur != "USD":
                 fx = await cl.get(config.FX_URL.format(cur=cur))

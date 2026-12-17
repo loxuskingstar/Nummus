@@ -20,7 +20,7 @@ function trashItems(ids){
  state.items=state.items.filter(i=>!s.has(i.id));
  state.trash=[...moved,...state.trash];
  ids.forEach(id=>ui.picked.delete(id));
- return Store.items.bulkPut(state.userId,moved).catch(fail);
+ return storeItems(state.userId,moved).catch(fail);
 }
 function restoreItems(ids){
  const s=new Set(ids),back=state.trash.filter(i=>s.has(i.id));
@@ -30,7 +30,7 @@ function restoreItems(ids){
  back.forEach(i=>state.items.unshift(i));
  state.items.sort((a,b)=>(b.created||0)-(a.created||0));
  recordPut(back);
- return Store.items.bulkPut(state.userId,back).catch(fail);
+ return storeItems(state.userId,back).catch(fail);
 }
 function purgeItems(ids){
  const s=new Set(ids),gone=state.trash.filter(i=>s.has(i.id));

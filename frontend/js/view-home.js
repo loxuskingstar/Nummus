@@ -76,7 +76,7 @@ function afterHome(){if($('#homemap')){const data=atlasData();mountMap($('#homem
 async function fxLoad(){
  if(!$('#fx_out'))return;FX.rate=null;FX.err=false;fxPaint();
  if(FX.from===FX.to){FX.rate=1;fxPaint();return}
- try{const r=await fetch(`https://api.frankfurter.app/latest?from=${encodeURIComponent(FX.from)}&to=${encodeURIComponent(FX.to)}`);if(!r.ok)throw new Error('HTTP');const j=await r.json();FX.rate=j.rates&&j.rates[FX.to]||null;FX.err=!FX.rate}catch(e){FX.rate=null;FX.err=true}
+ try{const r=await fetch(`https://api.frankfurter.dev/v1/latest?from=${encodeURIComponent(FX.from)}&to=${encodeURIComponent(FX.to)}`);if(!r.ok)throw new Error('HTTP');const j=await r.json();FX.rate=j.rates&&j.rates[FX.to]||null;FX.err=!FX.rate}catch(e){FX.rate=null;FX.err=true}
  fxPaint();
 }
 function fxPaint(){const o=$('#fx_out'),n=$('#fx_note');if(!o)return;o.textContent=FX.rate?new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(FX.amt*FX.rate):'—';n.textContent=FX.rate?`1 ${FX.from} ≈ ${FX.rate} ${FX.to}`:(FX.err?'Cours indisponible (hors ligne)':'')}
@@ -110,7 +110,7 @@ function render(){
  if(view==='timeline')renderTL();
  if(view==='tools'){calcCal();filterGloss()}
  if(view==='home')afterHome();
- if(EXT.after[view])EXT.after[view]();
+ {const a=EXT.after[view]||(view.includes(':')&&EXT.after[view.split(':')[0]]);if(a)a()}
  if(view==='settings'&&EXT.after.settings)EXT.after.settings();
  renderBatch();checkBackup();
 }

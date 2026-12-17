@@ -70,19 +70,19 @@ const ACT={
   if(!Integrations.numista.ready()){toast('Ajoutez votre clé API Numista dans Réglages > Intégrations');return}
   toast('Interrogation de Numista…');
   try{const n=String(it.numista||'').replace(/\D/g,'');
-   if(n){applyNumista(await Integrations.numista.getType(n));return}
+   if(n){await applyNumista(await Integrations.numista.getType(n));return}
    const res=await Integrations.numista.lookup(it);
    if(!res.length){toast('Aucun résultat sur Numista');return}
-   if(res.length===1){applyNumista(await Integrations.numista.getType(res[0].id));return}
+   if(res.length===1){await applyNumista(await Integrations.numista.getType(res[0].id));return}
    openModal2(`<div class="mhead"><h2>Résultats Numista</h2><button class="x" data-act="close2" aria-label="Fermer">${ic('x',22)}</button></div><div class="rows">${res.map(r=>`<div class="row" style="grid-template-columns:1fr auto" data-act="numistaPick" data-id="${esc(r.id)}"><span><b>${esc(r.title)}</b><br><small class="muted">${esc([r.issuer&&r.issuer.name,r.min_year&&r.max_year&&r.min_year!==r.max_year?r.min_year+'–'+r.max_year:r.min_year].filter(Boolean).join(', '))}</small></span><span class="muted">N# ${esc(r.id)}</span></div>`).join('')}</div>`);
   }catch(e){toast('Numista indisponible ('+e.message+')')}},
  fetchRate:async()=>{collectForm();const it=formDraft,cur=String(it.paidCur||'').toUpperCase().trim(),ref=state.settings.currencyCode;
   if(!cur||cur===ref){toast('Indiquez une devise d’achat différente de '+ref);return}
   const d=/^\d{4}-\d{2}-\d{2}$/.test(it.acquired||'')?it.acquired:'latest';
-  try{const r=await fetch(`https://api.frankfurter.app/${d}?from=${encodeURIComponent(cur)}&to=${encodeURIComponent(ref)}`);if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();const rate=j.rates&&j.rates[ref];if(!rate)throw new Error('taux absent');
+  try{const r=await fetch(`https://api.frankfurter.dev/v1/${d}?from=${encodeURIComponent(cur)}&to=${encodeURIComponent(ref)}`);if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();const rate=j.rates&&j.rates[ref];if(!rate)throw new Error('taux absent');
    it.paidRate=rate;if(it.paidAmount>0)it.paid=Math.round(it.paidAmount*rate*100)/100;renderForm();toast(`1 ${cur} = ${rate} ${ref} (${j.date})`)}
   catch(e){toast('Cours indisponible ('+e.message+') : saisissez le taux à la main')}},
- numistaPick:async t=>{try{applyNumista(await Integrations.numista.getType(t.dataset.id));closeModal2()}catch(e){toast('Numista indisponible ('+e.message+')')}},
+ numistaPick:async t=>{try{const ty=await Integrations.numista.getType(t.dataset.id);closeModal2();await applyNumista(ty)}catch(e){toast('Numista indisponible ('+e.message+')')}},
  /* outils */
  glLetter:t=>{ui.gloss.letter=ui.gloss.letter===t.dataset.v?'':t.dataset.v;filterGloss()},
  pricesFetch:async()=>{try{const p=await Integrations.prices.fetch();Object.assign(state.settings.prices,p);savePrefs();render();toast('Cours actualisés')}catch(e){toast('Cours indisponibles')}},
@@ -115,7 +115,7 @@ const ACT={
  userNew:()=>promptModal('Nouveau profil','<div class="fld"><label>Nom du profil</label><input id="un" placeholder="ex. Collection de Paul" required></div>','userNewOk','Créer'),
  userRename:()=>promptModal('Renommer le profil',`<div class="fld"><label>Nom</label><input id="un" value="${esc(userName())}" required></div>`,'userRenameOk'),
  userDel:async()=>{if(session.users.length<2)return;if(!confirm(`Supprimer le profil « ${userName()} » et toute sa collection ? Exportez-la d’abord si besoin.`))return;
-  try{await Store.users.delete(state.userId)}catch(e){fail(e)}session.users=session.users.filter(u=>u.id!==state.userId);await loadUser(session.users[0].id);go('settings')},
+  try{await Store.users.delete(state.userId)}catch(e){fail(e);return}session.users=session.users.filter(u=>u.id!==state.userId);prefsDirty=false;if(!await openUser(session.users[0].id)){location.reload();return}go('settings')},
  vitOn:()=>{state.settings.vitrine.active=true;savePrefsNow();toast('Mode vitrine activé');go('collection')},
  vitOff:()=>{if(hasPin()){promptModal('Quitter le mode vitrine','<div class="fld"><label>Code</label><input type="password" id="pin_i" inputmode="numeric" autocomplete="off" required></div>','pinOk','Quitter');return}exitVitrine()},
  backupNow:()=>exportJSON(),
@@ -139,17 +139,31 @@ const ACT={
  },
  demo:()=>{if(state.items.length&&!confirm('Ajouter les exemples à vos données existantes ?'))return;putItems(demoItems());render();toast('Exemples ajoutés')},
  wipe:async()=>{if(!confirm(`Effacer TOUTES les données du profil « ${userName()} » ? Cette action est définitive.`))return;
-  try{await Store.items.clear(state.userId);await Store.images.clear(state.userId);await Store.events.clear(state.userId);IMGURL.forEach((u,id)=>forgetImg(id));await Store.meta.put(state.userId,'prefs',DEFAULT_PREFS())}catch(e){fail(e)}await loadUser(state.userId);go('collection')},
+  try{await Store.items.clear(state.userId);await Store.images.clear(state.userId);await Store.events.clear(state.userId);IMGURL.forEach((u,id)=>forgetImg(id));prefsDirty=false;await Store.meta.put(state.userId,'prefs',DEFAULT_PREFS())}catch(e){fail(e)}if(!await openUser(state.userId)){location.reload();return}go('collection')},
  impmerge:async()=>{const p=pendingImport;if(!p)return;try{const sk=$('#imp_skip');const skip=sk&&sk.checked?new Set(findDups(DataIO.parse(p).items).map(x=>x[0].id)):null;const n=await DataIO.import(state.userId,p,'merge',{skip});pendingImport=null;await loadUser(state.userId);closeModal();render();toast(pl(n,'entrée fusionnée','entrées fusionnées'))}catch(e){toast('Import impossible');console.error(e)}},
  impreplace:async()=>{const p=pendingImport;if(!p)return;if(!confirm('Remplacer toute la collection et les réglages de ce profil ?'))return;try{await DataIO.import(state.userId,p,'replace');pendingImport=null;await loadUser(state.userId);closeModal();render();toast('Données remplacées')}catch(e){toast('Import impossible');console.error(e)}}
 };
-function applyNumista(type){
- const m=Integrations.numista.map(type);let n=0;
- Object.entries(m).forEach(([k,v])=>{if(isEmpty(v))return;if(isEmpty(formDraft[k])){formDraft[k]=v;n++}});
- if(type.category==='banknote'&&!state.items.some(i=>i.id===formDraft.id))formDraft.type='note';
+/* ne remplit que les champs vides */
+const NMI={list:[],form:null};
+function fillEmpty(m){let n=0;Object.entries(m).forEach(([k,v])=>{if(!isEmpty(v)&&isEmpty(formDraft[k])){formDraft[k]=v;n++}});return n}
+async function applyNumista(type){
+ const N=Integrations.numista,it=formDraft;if(!it)return;collectForm();
+ if(N.isNote(type)&&!state.items.some(i=>i.id===it.id))it.type='note';
+ const n=fillEmpty(N.map(type));
  renderForm();toast(n?`${pl(n,'champ complété','champs complétés')} depuis Numista`:'Tous les champs étaient déjà remplis');
+ let iss=[];try{iss=await N.issues(type.id)}catch(e){console.warn('millésimes Numista',e);return}
+ if(formDraft!==it)return;collectForm();
+ if(hasYear(it)){const y=iss.filter(i=>N.issueYear(i)===+it.year);if(y.length)iss=y}
+ if(!iss.length)return;
+ if(iss.length===1){if(fillEmpty(N.mapIssue(iss[0])))renderForm();return}
+ NMI.list=iss;NMI.form=it;
+ openModal2(`<div class="mhead"><div><h2>Quel millésime ?</h2><p class="muted small">${esc(type.title)} : ${pl(iss.length,'émission connue','émissions connues')} de Numista.</p></div><button class="x" data-act="close2" aria-label="Fermer">${ic('x',22)}</button></div>
+ <div class="rows" style="max-height:56vh;overflow:auto">${iss.map((i,k)=>`<div class="row" style="grid-template-columns:90px 1fr auto" data-act="numistaIssue" data-i="${k}" tabindex="0"><b>${esc(N.issueYear(i)??(i.min_year?`${i.min_year}–${i.max_year||''}`:'sans date'))}${i.mint_letter?' '+esc(i.mint_letter):''}</b><span class="muted small">${esc([i.comment,(i.signatures||[]).map(s=>s.signer_name).join(', ')].filter(Boolean).join(' · '))}</span><span class="muted small r">${i.mintage?esc(new Intl.NumberFormat('fr-FR').format(i.mintage))+' ex.':''}</span></div>`).join('')}</div>
+ <div class="actions end"><button class="btn" data-act="close2">Ne pas préciser</button></div>`);
 }
+ACT.numistaIssue=t=>{const i=NMI.list[+t.dataset.i];closeModal2();if(!i||formDraft!==NMI.form)return;collectForm();fillEmpty(Integrations.numista.mapIssue(i));renderForm()};
 function exitVitrine(){state.settings.vitrine.active=false;savePrefsNow();closeModal();render();toast('Mode vitrine désactivé')}
+Object.assign(ACT,ACT_FORM);
 /* validations des petites modales (formulaires data-submit) */
 const SUBMIT={
  catOk:f=>{const name=$('#ca_n').value.trim();if(!name)return;const col=(f.querySelector('input[name=cc]:checked')||{}).value||CAT_COLORS[0];
@@ -165,8 +179,12 @@ const SUBMIT={
  strenameOk:f=>{const p=f.dataset.p,v=$('#srn').value.trim().replace(/>/g,'›');if(!v)return;const parts=p.split(' > ');parts[parts.length-1]=v;const np=parts.join(' > ');
   const ch=state.items.filter(i=>{const s=normPath(i.storage);return s===p||s.startsWith(p+' > ')}).map(i=>({...i,storage:np+normPath(i.storage).slice(p.length),updated:Date.now()}));
   putItems(ch);closeModal();render();toast(`${pl(ch.length,'entrée déplacée','entrées déplacées')}`)},
- userNewOk:async()=>{const name=$('#un').value.trim();if(!name)return;const u={id:'u_'+uid(),name,created:Date.now()};try{await Store.users.put(u)}catch(e){fail(e)}session.users.push(u);closeModal();await loadUser(u.id);go('collection');toast('Profil créé')},
+ userNewOk:async()=>{const name=$('#un').value.trim();if(!name)return;const u={id:'u_'+uid(),name,created:Date.now()};try{await Store.users.put(u)}catch(e){fail(e);return}session.users.push(u);closeModal();if(await openUser(u.id)){go('collection');toast('Profil créé')}},
  userRenameOk:async()=>{const name=$('#un').value.trim();if(!name)return;const u=session.users.find(x=>x.id===state.userId);if(!u)return;u.name=name;try{await Store.users.put(u)}catch(e){fail(e)}closeModal();render()},
+ colsOk:f=>{const on=$$('input[name=col]:checked',f).map(x=>x.value),old=listCols().map(x=>x.key).filter(k=>on.includes(k)),l=[...old,...on.filter(k=>!old.includes(k))];if(l.length>6){toast('Six colonnes au maximum');return}state.settings.cols=l;savePrefs();closeModal();renderResults()},
+ bFieldOk:f=>{const fd=getFields().find(x=>x.key===BF.key),v=readField(fd,f);if(v===undefined)return;
+  if(fd.key==='denomination'&&!String(v).trim()){toast('La dénomination ne peut pas être vide');return}
+  const n=picked().filter(i=>applies(fd,i)).length;batchApply(i=>{if(!applies(fd,i))return;if(fd.key==='value'&&i.status!=='wish'&&!isEmpty(v)&&+v!==+i.value)addHist(i,today(),+v);i[fd.key]=clone(v)},()=>`« ${fd.label.split(' (')[0]} » modifié sur ${pl(n,'entrée','entrées')}`)},
  pinOk:async()=>{if(await checkPin($('#pin_i').value))exitVitrine();else{toast('Code incorrect');$('#pin_i').select()}}
 };
 
@@ -186,13 +204,13 @@ document.addEventListener('click',e=>{
  if(ui.menu&&!e.target.closest('.menu')&&!e.target.closest('[data-act=menu]')){ui.menu=false;const w=$('.navgroups');if(w)w.innerHTML=moreWrap()}
  if(lpFired){lpFired=false;e.preventDefault();return}
  if(e.target.id==='modal'){if(!formDraft)closeModal();return}
- if(e.target.id==='modal2'){closeModal2();return}
+ if(e.target.id==='modal2'){ovClose();return}
  const t=e.target.closest('[data-act]');if(!t||t.tagName==='LABEL')return;
  const f=ACT[t.dataset.act];if(f)f(t,e);
 });
 document.addEventListener('keydown',e=>{
  if(LB){if(e.key==='Escape')closeLB();else if(e.key==='ArrowLeft')ACT.lbnav({dataset:{d:-1}});else if(e.key==='ArrowRight')ACT.lbnav({dataset:{d:1}});else if(e.key==='+')lbZoom(1.4);else if(e.key==='-')lbZoom(.71);return}
- if(e.key==='Escape'){if(!$('#modal2').hidden){closeModal2();return}if(!$('#modal').hidden){closeModal();return}if(ui.selecting){ui.selecting=false;ui.picked.clear();render()}}
+ if(e.key==='Escape'){if(ovTop()){ovClose();return}if(ui.selecting){ui.selecting=false;ui.picked.clear();render()}}
  if(e.key==='Enter'){const t=e.target.closest&&e.target.closest('[data-act][tabindex]');if(t){e.preventDefault();ACT[t.dataset.act]&&ACT[t.dataset.act](t,e)}}
 });
 document.addEventListener('submit',e=>{
@@ -201,12 +219,14 @@ document.addEventListener('submit',e=>{
  const k=f.dataset.submit;if(k&&SUBMIT[k])SUBMIT[k](f);
 });
 document.addEventListener('input',e=>{
- const t=e.target;
+ const t=e.target;if(t.closest('#itemForm'))draftSave();
  if(t.dataset.in==='blur'){state.settings.blur=+t.value;savePrefs();applyTheme()}
  else if(t.dataset.in==='fxamt'){FX.amt=+t.value||0;fxPaint()}
  else if(t.id==='catq'){CATP.q=t.value;drawCatList()}
  else if(t.dataset.in==='f'){ui.filters[t.dataset.k]=t.value;renderResults()}
  else if(t.dataset.in==='cropzoom'){crop.zoom=+t.value;drawCrop()}
+ else if(t.dataset.in==='cropfine'){crop.fine=+t.value;drawCrop()}
+ else if(t.dataset.in==='cropar'){crop.ar=+t.value;drawCrop()}
  else if(t.dataset.in==='tlfrom')$('#tlFv').textContent=fmtYear(t.value);
  else if(t.dataset.in==='tlto')$('#tlTv').textContent=fmtYear(t.value);
  else if(t.dataset.md){const p=t.nextElementSibling;if(p)p.innerHTML=md(t.value)}
@@ -219,6 +239,7 @@ document.addEventListener('input',e=>{
  else if(t.id==='rm_i'){const v=t.value.trim();let r='—';if(/^\d+$/.test(v)){const n=+v;r=n>0&&n<4000?toRoman(n):'Hors limites (1 à 3999)'}else if(v){const n=fromRoman(v);r=isNaN(n)?'Chiffre romain invalide':String(n)}$('#rm_r').textContent=r}
 });
 const CH={
+ bfKey:t=>{BF.key=t.value;drawBatchField()},
  f:t=>{ui.filters[t.dataset.k]=t.value;renderResults()},
  fchk:t=>{ui.filters[t.dataset.k]=t.checked;renderResults()},
  era:t=>{const p=PERIODS.find(x=>x[0]===t.value);ui.filters.yearMin=p?(p[2]??''):'';ui.filters.yearMax=p?(p[3]??''):'';const a=$('[data-k=yearMin]'),b=$('[data-k=yearMax]');if(a)a.value=ui.filters.yearMin;if(b)b.value=ui.filters.yearMax;renderResults()},
@@ -258,11 +279,11 @@ const CH={
  nmKey:t=>{state.settings.numista.key=t.value.trim();savePrefs()},
  nmBase:t=>{state.settings.numista.baseUrl=t.value.trim()||CONFIG.numista.baseUrl;Integrations.numista._cats=null;savePrefs()},
  price:t=>{state.settings.prices[t.dataset.k]=t.value===''?'':+t.value;savePrefs();render()},
- userSwitch:async t=>{await loadUser(t.value);go('settings');toast(`Profil « ${userName()} »`)},
+ userSwitch:async t=>{if(!await openUser(t.value)){render();return}go('settings');toast(`Profil « ${userName()} »`)},
  impjson:t=>{const f=t.files[0];t.value='';if(!f)return;f.text().then(offerImport)},
  impcsv:t=>{const f=t.files[0];t.value='';if(!f)return;f.text().then(importCSV)}
 };
-document.addEventListener('change',e=>{const t=e.target,c=t.dataset.ch;if(c&&CH[c])CH[c](t,e)});
+document.addEventListener('change',e=>{const t=e.target,c=t.dataset.ch;if(t.closest('#itemForm'))draftSave();if(c&&CH[c])CH[c](t,e)});
 
 function offerImport(x){let j,d;try{j=typeof x==='string'?JSON.parse(x):x;if(j&&j.format==='nummus-enc')return importEncrypted(j);d=DataIO.parse(j)}catch(e){toast('Fichier JSON non reconnu');return}
    pendingImport=j;const dups=findDups(d.items);

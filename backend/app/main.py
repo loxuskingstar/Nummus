@@ -41,6 +41,14 @@ if _auth:
     app.middleware("http")(_auth)
 
 
+# L'application n'a ni script en ligne ni eval : seuls ses propres fichiers peuvent s'exécuter. « connect-src » reste ouvert
+# parce que le mode navigateur seul appelle Numista, les cours et WebDAV directement.
+APP_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; "
+           "font-src 'self' data:; connect-src 'self' data: blob: https: http:; media-src 'self' blob:; "
+           "frame-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
+           "frame-ancestors 'none'")
+
+
 @app.middleware("http")
 async def security_headers(request, call_next):
     """En-têtes posés sur toutes les réponses (sans écraser ceux déjà définis par une route)."""
@@ -48,6 +56,8 @@ async def security_headers(request, call_next):
     r.headers.setdefault("X-Content-Type-Options", "nosniff")
     r.headers.setdefault("X-Frame-Options", "DENY")
     r.headers.setdefault("Referrer-Policy", "same-origin")
+    if not request.url.path.startswith("/api/docs"):   # Swagger charge ses scripts depuis un CDN
+        r.headers.setdefault("Content-Security-Policy", APP_CSP)
     return r
 
 

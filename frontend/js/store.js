@@ -85,10 +85,14 @@ function makeIdb(DBN){
 }
 const IdbAdapter=makeIdb('nummus');
 
+/* erreur HTTP portant son code : l'appelant distingue « session expirée », « serveur en panne » et « refusé » */
+const httpErr=(what,r)=>Object.assign(new Error(`${what} : HTTP ${r.status}`),{status:r.status});
+/* limite d'attente : sans elle, un réseau qui ne répond plus laisserait un enregistrement en suspens */
+const netLimit=ms=>window.AbortSignal&&AbortSignal.timeout?AbortSignal.timeout(ms):undefined;
 function RestAdapter(base){
  const j=async(method,path,body)=>{
-  const r=await fetch(base+path,{method,credentials:'same-origin',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
-  if(!r.ok)throw new Error(`${method} ${path} : HTTP ${r.status}`);
+  const r=await fetch(base+path,{method,credentials:'same-origin',signal:netLimit(60000),headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  if(!r.ok)throw httpErr(`${method} ${path}`,r);
   return r.status===204?null:r.json();
  };
  const u=id=>`/users/${encodeURIComponent(id)}`;
@@ -108,13 +112,16 @@ function RestAdapter(base){
    search:(uid,q)=>j('GET',`${u(uid)}/items?${qs(q)}`)
   },
   images:{
-   async get(uid,id){const r=await fetch(`${base}${u(uid)}/images/${encodeURIComponent(id)}`,{credentials:'same-origin'});return r.ok?r.blob():undefined},
-   async put(uid,id,blob){const r=await fetch(`${base}${u(uid)}/images/${encodeURIComponent(id)}`,{method:'PUT',credentials:'same-origin',headers:{'Content-Type':blob.type||'application/octet-stream'},body:blob});if(!r.ok)throw new Error('PUT image : HTTP '+r.status)},
+   async get(uid,id){const r=await fetch(`${base}${u(uid)}/images/${encodeURIComponent(id)}`,{credentials:'same-origin',signal:netLimit(120000)});if(r.ok)return r.blob();if(r.status===404)return undefined;throw httpErr('GET image',r)},
+   async put(uid,id,blob){const r=await fetch(`${base}${u(uid)}/images/${encodeURIComponent(id)}`,{method:'PUT',credentials:'same-origin',signal:netLimit(120000),headers:{'Content-Type':blob.type||'application/octet-stream'},body:blob});if(!r.ok)throw httpErr('PUT image',r)},
    bulkDelete:(uid,ids)=>j('POST',u(uid)+'/images/bulk-delete',{ids}),
    clear:uid=>j('DELETE',u(uid)+'/images')
   },
   events:{list:uid=>j('GET',u(uid)+'/events'),bulkAdd:(uid,evs)=>j('POST',u(uid)+'/events/bulk',{events:evs}),clear:uid=>j('DELETE',u(uid)+'/events')},
-  meta:{get:(uid,k)=>j('GET',`${u(uid)}/meta/${k}`).then(r=>(r&&r.value!==null)?r.value:undefined).catch(()=>undefined),put:(uid,k,v)=>j('PUT',`${u(uid)}/meta/${k}`,{value:v})}
+  /* une erreur ici ne veut jamais dire « pas de préférences » : elle remonte, sinon les réglages par défaut écraseraient les vrais */
+  meta:{get:(uid,k)=>j('GET',`${u(uid)}/meta/${k}`).then(r=>(r&&r.value!==null)?r.value:undefined),put:(uid,k,v)=>j('PUT',`${u(uid)}/meta/${k}`,{value:v}),patch:(uid,k,p)=>j('PATCH',`${u(uid)}/meta/${k}`,{patch:p})},
+  version:uid=>j('GET',u(uid)+'/version').then(r=>r.token),
+  conflicts:{list:uid=>j('GET',u(uid)+'/conflicts'),del:(uid,seq)=>j('DELETE',`${u(uid)}/conflicts/${seq}`)}
  };
 }
 
@@ -169,7 +176,7 @@ async function normalizeItemImages(user,it){
  return ch;
 }
 /* ---------- import / export (indépendant de l'adaptateur) ---------- */
-const sanitizeItem=it=>{const o={...it};delete o.userId;o.id=o.id||uid();o.type=o.type==='note'?'note':'coin';o.status=o.status==='wish'?'wish':'owned';o.created=o.created||Date.now();return o};
+const sanitizeItem=it=>{const o={...it};delete o.userId;delete o._rev;delete o._base;o.id=o.id||uid();o.type=o.type==='note'?'note':'coin';o.status=o.status==='wish'?'wish':'owned';o.created=o.created||Date.now();return o};
 const DataIO={
  async export(uid){
   const items=await Store.items.list(uid).catch(()=>state.items);
@@ -188,13 +195,13 @@ const DataIO={
  },
  async import(uid,json,mode,opts={}){
   const d=DataIO.parse(json);
-  if(mode==='replace'){await Store.items.clear(uid);await Store.images.clear(uid);await Store.events.clear(uid);const np=normalizePrefs(d.prefs);if(uid===state.userId){np.settings.webdav.pass=np.settings.webdav.pass||state.settings.webdav.pass;np.settings.numista.key=np.settings.numista.key||state.settings.numista.key}await Store.meta.put(uid,'prefs',np);if(d.events.length)await Store.events.bulkAdd(uid,d.events)}
+  if(mode==='replace'){await Store.items.clear(uid);await Store.images.clear(uid);await Store.events.clear(uid);if(uid===state.userId)prefsDirty=false;const np=normalizePrefs(d.prefs);if(uid===state.userId){np.settings.webdav.pass=np.settings.webdav.pass||state.settings.webdav.pass;np.settings.numista.key=np.settings.numista.key||state.settings.numista.key}await Store.meta.put(uid,'prefs',np);if(d.events.length)await Store.events.bulkAdd(uid,d.events)}
   else{
    const cur=normalizePrefs(uid===state.userId?prefsOf():await Store.meta.get(uid,'prefs')),inc=normalizePrefs(d.prefs);
    inc.customFields.forEach(f=>{if(!cur.customFields.some(x=>x.key===f.key))cur.customFields.push(f)});
    mergeById(cur,inc);
    if(d.events.length&&!(await Store.events.list(uid).catch(()=>[])).length)await Store.events.bulkAdd(uid,d.events);
-   await Store.meta.put(uid,'prefs',cur);
+   await Store.meta.put(uid,'prefs',cur);if(uid===state.userId)prefsDirty=false;
   }
   const src=opts.skip?d.items.filter(i=>!opts.skip.has(i.id)):d.items,list=src.map(sanitizeItem);for(const it of list)await normalizeItemImages(uid,it);
   await Store.items.bulkPut(uid,list);

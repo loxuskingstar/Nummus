@@ -1,6 +1,16 @@
 'use strict';
 /* ---------- vues : collection, wishlist, dossiers ---------- */
+/* états du plus faible au plus beau, sur une échelle commune (pièces et billets, usages français et anglo-saxons) */
+const GRADE_RANK={m:1,ab:3,ag:3,b:8,g:4,vg:8,f:12,tb:20,vf:20,ttb:40,xf:40,ef:40,sup:55,au:50,spl:62,unc:63,neuf:65,fdc:66,be:67};
+function gradeRank(g){
+ const s=norm(g).replace(/^(pr\.?|presque)\s*/,''),n=s.match(/\b(\d{1,2})\b/);if(n&&/[a-z]/.test(s)&&+n[1]<=70)return +n[1];
+ const m=s.match(/^[a-z]+/);return m&&GRADE_RANK[m[0]]?GRADE_RANK[m[0]]+(/^[a-z]+\s*\+/.test(s)?2:0):-1;
+}
+const desc=k=>(a,b)=>(isEmpty(a[k])?1:0)-(isEmpty(b[k])?1:0)||(+b[k]||0)-(+a[k]||0);   // sans valeur : à la fin
 const SORT={
+ weight:desc('weight'),diameter:desc('diameter'),paid:desc('paid'),qty:(a,b)=>qtyOf(b)-qtyOf(a),
+ acquired:(a,b)=>String(b.acquired||'').localeCompare(String(a.acquired||'')),
+ grade:(a,b)=>gradeRank(b.grade)-gradeRank(a.grade),
  recent:(a,b)=>(b.created||0)-(a.created||0),
  country:(a,b)=>cname(a.country).localeCompare(cname(b.country),'fr')||(+a.year||0)-(+b.year||0),
  yearAsc:(a,b)=>(hasYear(a)?+a.year:1e9)-(hasYear(b)?+b.year:1e9),
@@ -14,7 +24,8 @@ function viewList(){
  const st=listStatus(),isW=st==='wish',folder=view.startsWith('folder:')?folderOf(view):null;
  const base=viewBase();
  const countries=uniq(base.map(i=>i.country)).map(c=>[c,cname(c)]).sort((a,b)=>a[1].localeCompare(b[1],'fr'));
- const sorts=[['recent','Ajout récent'],['country','Pays'],['yearAsc','Année ↑'],['yearDesc','Année ↓'],['value','Valeur'],['denom','Dénomination']];
+ const sorts=[['recent','Ajout récent'],['country','Pays'],['yearAsc','Année ↑'],['yearDesc','Année ↓'],['value','Valeur'],['denom','Dénomination'],['grade','État'],['weight','Poids'],['diameter','Diamètre'],['qty','Quantité'],...(vit()?[]:[['paid','Prix payé'],['acquired','Date d’acquisition']])];
+ if(hideVals())sorts.splice(sorts.findIndex(s=>s[0]==='value'),1);
  if(isW||st==='all')sorts.unshift(['prio','Priorité']);
  const cat=view.startsWith('cat:')?catOf(view):null;
  const title=cat?esc(cat.name):folder?esc(folder.name):view==='favorites'?'Favoris':(isW?'Wishlist':'Collection');
@@ -32,7 +43,7 @@ function viewList(){
   <select data-ch="f" data-k="country" aria-label="Pays">${opt([['','Tous les pays'],...countries],ui.filters.country)}</select>
   <select data-ch="sort" aria-label="Tri">${opt(sorts,ui.sort)}</select>
   <button class="btn ${ui.showFilters?'on':''}" data-act="toggleFilters">${ic('filter',16)} Filtres <span class="badge" id="fbadge" ${nf?'':'hidden'}>${nf}</span></button>
-  <div class="seg"><button data-act="viewmode" data-m="grid" class="${state.settings.view==='grid'?'on':''}" title="Grille" aria-label="Grille">${ic('grid',16)}</button><button data-act="viewmode" data-m="list" class="${state.settings.view==='list'?'on':''}" title="Liste" aria-label="Liste">${ic('list',16)}</button></div>${mobFolders}</div>
+  <div class="seg"><button data-act="viewmode" data-m="grid" class="${state.settings.view==='grid'?'on':''}" title="Grille" aria-label="Grille">${ic('grid',16)}</button><button data-act="viewmode" data-m="list" class="${state.settings.view==='list'?'on':''}" title="Liste" aria-label="Liste">${ic('list',16)}</button></div>${state.settings.view==='list'&&!vit()?`<button class="btn" data-act="colsOpen" title="Choisir les colonnes" aria-label="Choisir les colonnes">${ic('sliders',16)}</button>`:''}${mobFolders}</div>
   ${ui.showFilters?filterPanel(st,folder):''}`:''}
  ${isW&&typeof wishPanel==='function'?wishPanel(base):''}
  <div id="results"></div>`;
@@ -68,6 +79,40 @@ function rowOf(it){
  const price=hideVals()?'':(w?fmtMoney(it.target):fmtMoney(it.value));
  return `<div class="row ${p&&sel?'picked':''}" data-act="open" data-id="${it.id}" tabindex="0">${sel?`<span class="pick">${p?ic('check',13):''}</span>`:`<span class="mini">${thumb(it,20)}</span>`}<b>${it.fav?`<span class="favi">${ic('heartf',12)}</span> `:''}${esc(it.denomination)}</b><span class="muted">${esc(cname(it.country)||it.issuer||'')}</span><span>${esc(yearSpan(it))}</span><span>${w?'<span class="muted">souhait</span>':esc(it.grade||'')}${it.rarity&&it.rarity!=='C'?` <span class="rar r-${esc(it.rarity)}">${esc(it.rarity)}</span>`:''}</span><span class="r">${price}</span></div>`;
 }
+/* ---------- mode liste : colonnes au choix ---------- */
+const COLS_DEF=['country','year','grade','value'],COL_SORT={country:'country',year:'yearAsc',grade:'grade',value:'value',weight:'weight',diameter:'diameter',qty:'qty',paid:'paid',acquired:'acquired'};
+const colFields=()=>getFields().filter(f=>f.enabled&&!['denomination','notes','anecdote','public'].includes(f.key)&&!['textarea','markdown'].includes(f.type));
+const listCols=()=>{const fs=colFields().filter(f=>!(vit()&&(f.private||(hideVals()&&f.type==='money')))),by=new Map(fs.map(f=>[f.key,f]));return(state.settings.cols||COLS_DEF).map(k=>by.get(k)).filter(Boolean)};
+function colCell(f,it){
+ const w=it.status==='wish';
+ if(f.key==='country')return esc(cname(it.country)||it.issuer||'');if(f.key==='year')return esc(yearSpan(it));
+ if(f.key==='grade')return(w?'<span class="muted">souhait</span>':esc(it.grade||''))+(it.rarity&&it.rarity!=='C'?` <span class="rar r-${esc(it.rarity)}">${esc(it.rarity)}</span>`:'');
+ if(f.key==='value')return w?fmtMoney(it.target):fmtMoney(it.value);
+ return filled(it[f.key])?fmtField(f,it):'';
+}
+function listRow(it,cols){
+ const p=ui.picked.has(it.id),sel=ui.selecting;
+ return `<div class="row ${p&&sel?'picked':''}" data-act="open" data-id="${it.id}" tabindex="0">${sel?`<span class="pick">${p?ic('check',13):''}</span>`:`<span class="mini">${thumb(it,20)}</span>`}<b>${it.fav?`<span class="favi">${ic('heartf',12)}</span> `:''}${esc(it.denomination)}</b>${cols.map((f,i)=>`<span class="${i===cols.length-1?'r':i?'':'muted'}">${colCell(f,it)}</span>`).join('')}</div>`;
+}
+const listHead=cols=>`<div class="row rhead"><span></span>${[{key:'denomination',label:'Dénomination'},...cols].map((f,i,a)=>{const s=f.key==='denomination'?'denom':COL_SORT[f.key],l=esc(f.label.split(' (')[0]),c=i&&i===a.length-1?'r':'';return s?`<button type="button" class="${c} ${ui.sort===s?'on':''}" data-act="colSort" data-s="${s}" title="Trier par ${l}">${l}</button>`:`<span class="${c}">${l}</span>`}).join('')}</div>`;
+Object.assign(ACT_FORM,{
+ colSort:t=>{ui.sort=t.dataset.s;const s=$('[data-ch=sort]');if(s)s.value=ui.sort;renderResults()},
+ colsOpen:()=>{const on=new Set(listCols().map(f=>f.key)),fs=colFields();
+  promptModal('Colonnes de la liste',`<p class="muted small" style="margin-bottom:10px">Six au maximum. Sur téléphone, seules la dénomination et la première et la dernière colonne sont affichées.</p>${GROUPS.filter(g=>fs.some(f=>f.group===g)).map(g=>`<fieldset><legend>${g}</legend><div class="fgrid">${fs.filter(f=>f.group===g).map(f=>`<label class="chk"><input type="checkbox" name="col" value="${esc(f.key)}" ${on.has(f.key)?'checked':''}> ${esc(f.label.split(' (')[0])}</label>`).join('')}</div></fieldset>`).join('')}`,'colsOk','Afficher')},
+ bField:()=>{if(!ui.picked.size)return;BF.key=null;drawBatchField()},
+});
+/* ---------- modifier un champ sur toute la sélection ---------- */
+const BF={key:null};
+function drawBatchField(){
+ const l=picked(),fs=getFields().filter(f=>f.enabled&&l.some(i=>applies(f,i))),f=fs.find(x=>x.key===BF.key)||fs.find(x=>x.key==='country');BF.key=f.key;
+ const ff=f.type==='path'?{...f,type:'text'}:f,same1=l.length&&l.every(i=>same(i[f.key]??null,l[0][f.key]??null))?l[0]:{};
+ promptModal(`Modifier ${pl(l.length,'entrée','entrées')}`,`<div class="fgrid"><div class="fld"><label>Champ</label><select data-ch="bfKey">${GROUPS.filter(g=>fs.some(x=>x.group===g)).map(g=>`<optgroup label="${g}">${opt(fs.filter(x=>x.group===g).map(x=>[x.key,x.label]),f.key)}</optgroup>`).join('')}</select></div>${fieldHTML(ff,{type:l[0].type,[f.key]:same1[f.key]})}</div>${datalists(f.list?[f.list,'gradesNote']:[])}<p class="muted small" style="margin-top:10px">La valeur remplace celle de toutes les entrées sélectionnées auxquelles le champ s’applique. Laissez vide pour l’effacer.</p>`,'bFieldOk','Appliquer');
+}
+function readField(f,form){
+ if(f.type==='catalogs')return $$('input[name=cats]:checked',form).map(x=>x.value);
+ const el=form.elements[f.key];if(!el)return undefined;
+ return f.type==='checkbox'?el.checked:f.type==='number'||f.type==='money'?(el.value===''?null:parseFloat(el.value)):f.type==='path'?normPath(el.value):el.value;
+}
 function renderResults(){
  const el=$('#results');if(!el)return;
  const st=listStatus(),isW=st==='wish';
@@ -84,10 +129,10 @@ function renderResults(){
   <div class="actions" style="justify-content:center"><button class="btn primary" data-act="add" data-status="${isW?'wish':'owned'}">${ic('plus')} ${isW?'Ajouter un souhait':'Ajouter une pièce ou un billet'}</button>${isW?'':`<button class="btn" data-act="demo">Charger des exemples</button>`}</div></div>`;
   renderBatch();return}
  if(!l.length){el.innerHTML=`<div class="empty glass"><b>Aucun résultat</b><p>Modifiez la recherche ou les filtres.</p><button class="btn sm" data-act="fReset">Réinitialiser les filtres</button></div>`;renderBatch();return}
- const asList=state.settings.view==='list',fn=asList?rowOf:card;
- el.innerHTML=asList?'<div class="rows glass" id="rlist"></div>':'<div class="grid" id="rlist"></div>';
+ const asList=state.settings.view==='list',cols=asList?listCols():[],fn=asList?i=>listRow(i,cols):card;
+ el.innerHTML=asList?`<div class="rows lcols glass" id="rlist" style="--gc:${cols.length?`repeat(${cols.length},minmax(84px,1fr))`:''}">${listHead(cols)}</div>`:'<div class="grid" id="rlist"></div>';
  const box=$('#rlist'),sent=document.createElement('div');let shown=0;sent.className='sentinel';
- const more=()=>{const chunk=l.slice(shown,shown+PAGE);shown+=chunk.length;box.insertAdjacentHTML('beforeend',chunk.map(fn).join(''));if(shown>=l.length){if(moreObs)moreObs.disconnect();sent.remove()}};
+ const more=()=>{const chunk=l.slice(shown,shown+Math.max(PAGE,ui.wantShown||0));ui.wantShown=0;shown+=chunk.length;ui.shown=shown;box.insertAdjacentHTML('beforeend',chunk.map(fn).join(''));if(shown>=l.length){if(moreObs)moreObs.disconnect();sent.remove()}};
  if(moreObs)moreObs.disconnect();more();
  if(shown<l.length){if('IntersectionObserver'in window){el.appendChild(sent);moreObs=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))more()},{rootMargin:'800px'});moreObs.observe(sent)}else while(shown<l.length)more()}
  renderBatch();
@@ -103,7 +148,7 @@ function renderBatch(){
  b.hidden=false;
  b.innerHTML=`<b>${pl(n,'entrée sélectionnée','entrées sélectionnées')}</b><button class="btn sm" data-act="pickAll">${all?'Tout désélectionner':'Tout sélectionner'}</button><span class="sep"></span>
  <button class="btn sm" data-act="bMove" ${dis}>${ic('move',15)} Ranger</button><button class="btn sm" data-act="bCat" ${dis}>${ic('book',15)} Catalogue</button><button class="btn sm" data-act="bTrade" data-v="1" ${dis}>${ic('repeat',15)} À échanger</button><button class="btn sm" data-act="bTrade" data-v="0" ${dis}>Retirer de l’échange</button>
- <button class="btn sm" data-act="bTags" ${dis}>${ic('tag',15)} Tags</button><button class="btn sm" data-act="print" ${dis}>${ic('print',15)} PDF</button><button class="btn sm danger" data-act="bDel" ${dis}>${ic('trash',15)} Supprimer</button><span class="sep"></span><button class="btn sm" data-act="selmode">Terminer</button>`;
+ <button class="btn sm" data-act="bField" ${dis}>${ic('edit',15)} Modifier un champ</button><button class="btn sm" data-act="bTags" ${dis}>${ic('tag',15)} Tags</button><button class="btn sm" data-act="print" ${dis}>${ic('print',15)} PDF</button><button class="btn sm danger" data-act="bDel" ${dis}>${ic('trash',15)} Supprimer</button><span class="sep"></span><button class="btn sm" data-act="selmode">Terminer</button>`;
 }
 const picked=()=>state.items.filter(i=>ui.picked.has(i.id));
 function batchApply(fn,msg){const l=picked().map(i=>{const c=clone(i);fn(c);c.updated=Date.now();return c});putItems(l);closeModal();renderResults();toast(msg(l.length))}
@@ -116,7 +161,7 @@ function fmtField(f,it){
   case'money':return fmtMoney(v);
   case'checkbox':return v?'Oui':'';
   case'select':{const o=optionsOf(f).find(x=>String(x[0])===String(v));return esc(o?o[1]:v)}
-  case'number':return isEmpty(v)?'':esc(new Intl.NumberFormat('fr-FR',{maximumFractionDigits:4}).format(v));
+  case'number':return isEmpty(v)?'':/^year/.test(f.key)?esc(v):esc(new Intl.NumberFormat('fr-FR',{maximumFractionDigits:4}).format(v));
   case'date':return v?esc(new Date(v).toLocaleDateString('fr-FR')):'';
   case'url':return /^https?:\/\//.test(v)?`<a class="link" href="${esc(v)}" target="_blank" rel="noopener noreferrer">${esc(v)}</a>`:esc(v);
   case'textarea':return esc(v).replace(/\n/g,'<br>');

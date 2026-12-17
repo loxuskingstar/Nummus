@@ -17,6 +17,7 @@ jobs:
         with: { node-version: 20 }
       - run: node --test frontend/tests/*.test.js
       - run: for f in frontend/js/*.js; do node --check "$f"; done
+      - run: npm install --no-audit --no-fund && npm run lint
   docker:
     runs-on: ubuntu-latest
     steps:

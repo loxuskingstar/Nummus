@@ -46,11 +46,19 @@ CREATE TABLE IF NOT EXISTS shares (token TEXT PRIMARY KEY, user_id TEXT NOT NULL
                                    views INTEGER NOT NULL DEFAULT 0);
 """
 
+V5_CONFLICTS = """
+-- Version d'une fiche écrasée par un autre appareil parti d'une copie plus ancienne : gardée pour pouvoir y revenir.
+CREATE TABLE IF NOT EXISTS conflicts (seq INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL,
+                                      item_id TEXT NOT NULL, t REAL NOT NULL, data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS conflicts_user ON conflicts (user_id, seq);
+"""
+
 MIGRATIONS = [
     (1, "schéma initial (profils, fiches, images, préférences)", V1_BASE),
     (2, "journal d'événements", V2_EVENTS),
     (3, "index des fiches par profil", V3_INDEXES),
     (4, "liens de partage", V4_SHARES),
+    (5, "versions en conflit", V5_CONFLICTS),
 ]
 LATEST = MIGRATIONS[-1][0]
 

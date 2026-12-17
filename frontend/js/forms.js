@@ -1,13 +1,61 @@
 'use strict';
 /* ---------- modales ---------- */
-function openModal(html,wide){const m=$('#modal');m.innerHTML=`<div class="modal glass ${wide?'wide':''}" role="dialog" aria-modal="true">${html}</div>`;m.hidden=false;document.body.style.overflow='hidden'}
-function closeModal(){const m=$('#modal');m.hidden=true;m.innerHTML='';if(formDraft)(formDraft.imgs||[]).forEach(x=>{if(DRAFT.has(x.id))forgetImg(x.id)});formDraft=null;if($('#modal2').hidden)document.body.style.overflow=''}
-function openModal2(html,wide){const m=$('#modal2');m.innerHTML=`<div class="modal glass ${wide?'wide':''}" role="dialog" aria-modal="true">${html}</div>`;m.hidden=false;document.body.style.overflow='hidden'}
-function closeModal2(){const m=$('#modal2');m.hidden=true;m.innerHTML='';if($('#modal').hidden)document.body.style.overflow=''}
+/* Une fenêtre ouverte rend le reste inerte (clavier et lecteur d'écran n'en sortent pas) ; à la fermeture, le focus revient
+   sur l'élément d'où l'on venait, même si la page a été redessinée entre-temps. */
+const OV={};
+const ovTop=()=>LB?'lb':!$('#modal2').hidden?'modal2':!$('#modal').hidden?'modal':null;
+function focusKey(){
+ const el=document.activeElement;if(!el||el===document.body)return null;
+ const q=s=>CSS.escape(s),d=el.dataset||{};
+ return{el,sel:el.id?'#'+q(el.id):d.act?`[data-act="${q(d.act)}"]`+['id','v','i','k'].map(k=>d[k]!==undefined?`[data-${k}="${q(d[k])}"]`:'').join(''):el.name?`[name="${q(el.name)}"]`:null};
+}
+function refocus(k,root=document){if(!k)return;const el=k.el.isConnected?k.el:k.sel&&root.querySelector(k.sel);if(el)el.focus({preventScroll:true})}
+const ovFrom=(layer,fresh)=>{if(fresh)OV[layer]=focusKey()};
+function ovSync(closed){
+ const top=ovTop();
+ ['#app','#banner','#batch'].forEach(s=>{const e=$(s);if(e)e.inert=!!top});
+ $('#modal').inert=top==='modal2'||top==='lb';$('#modal2').inert=top==='lb';
+ document.body.style.overflow=top?'hidden':'';
+ if(state)navOverlay(!!top);
+ if(closed){const k=OV[closed];OV[closed]=null;setTimeout(()=>{if(ovTop()===top)refocus(k)},0)}
+}
+/* ferme la fenêtre du dessus (Échap, bouton Retour) */
+function ovClose(){const t=ovTop();if(t==='lb')closeLB();else if(t==='modal2'){if(PW.res)ACT.pwCancel();else closeModal2()}else if(t==='modal')closeModal()}
+function ovOpen(layer,html,wide){
+ const m=$('#'+layer),fresh=m.hidden,k=!fresh&&m.contains(document.activeElement)?focusKey():null;
+ ovFrom(layer,fresh);
+ m.innerHTML=`<div class="modal glass ${wide?'wide':''}" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
+ const h=$('h2',m);if(h){h.id=h.id||layer+'T';m.firstChild.setAttribute('aria-labelledby',h.id)}
+ m.hidden=false;ovSync();
+ if(k)refocus(k,m);
+ if(!m.contains(document.activeElement))m.firstChild.focus({preventScroll:true});
+}
+function openModal(html,wide){ovOpen('modal',html,wide)}
+function closeModal(){const m=$('#modal');if(m.hidden)return;m.hidden=true;m.innerHTML='';if(formDraft)(formDraft.imgs||[]).forEach(x=>{if(DRAFT.has(x.id))forgetImg(x.id)});formDraft=null;ovSync('modal')}
+function openModal2(html,wide){$('#modal2').classList.remove('sheetmode');ovOpen('modal2',html,wide)}
+function closeModal2(){const m=$('#modal2');if(m.hidden)return;m.hidden=true;m.innerHTML='';m.classList.remove('sheetmode');ovSync('modal2')}
 function promptModal(title,body,okAct,okLabel='Valider',data=''){openModal(`<form data-submit="${okAct}" ${data}><div class="mhead"><h2>${title}</h2><button type="button" class="x" data-act="close" aria-label="Fermer">${ic('x',22)}</button></div>${body}<div class="actions end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn primary" type="submit">${okLabel}</button></div></form>`);setTimeout(()=>{const i=$('#modal input:not([type=hidden]),#modal select');i&&i.focus()},30)}
 
 /* ---------- formulaire d'édition ---------- */
 let formDraft=null;
+/* formulaire court : ces champs, plus tous ceux qui sont déjà remplis */
+const FORM_MAIN=new Set(['type','country','issuer','denomination','currency','year','ruler','mint','metal','weight','diameter','material','size','serial','portrait','vignette','grade','qty','storage','target','priority','anecdote','notes']);
+const filled=v=>!isEmpty(v)&&v!==false&&!(Array.isArray(v)&&!v.length);
+/* brouillon : le texte saisi est gardé dans ce navigateur jusqu'à l'enregistrement ou l'annulation (pas les nouvelles photos) */
+let FORM_DR=null;
+const draftKey=()=>'nummus.brouillon.'+state.userId;
+const draftDrop=()=>{FORM_DR=null;try{localStorage.removeItem(draftKey())}catch(e){}};
+const draftSave=debounce(()=>{
+ if(!formDraft||SAVING||!$('#itemForm'))return;collectForm();
+ const{_origImgs,_origPrimary,_prevValue,_dupOk,...d}=clone(formDraft);d.imgs=d.imgs.filter(m=>!DRAFT.has(m.id));
+ lsSet(draftKey(),{t:Date.now(),isNew:!state.items.some(i=>i.id===d.id),d});
+},600);
+function findDraft(id){
+ const r=lsGet(draftKey(),null);if(!r||!r.d)return null;
+ const src=id&&state.items.find(i=>i.id===id);
+ if(id?r.d.id!==id||(src.updated||0)>r.t:!r.isNew||!['denomination','issuer','notes','anecdote','year','catalog'].some(k=>filled(r.d[k])))return null;
+ return r;
+}
 function lev(a,b){if(a===b)return 0;if(Math.abs(a.length-b.length)>2)return 9;const m=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let prev=m[0];m[0]=i;for(let j=1;j<=b.length;j++){const t=m[j];m[j]=Math.min(m[j]+1,m[j-1]+1,prev+(a[i-1]===b[j-1]?0:1));prev=t}}return m[b.length]}
 function pathHint(v){
  const p=normPath(v);if(!p)return'Séparez les niveaux par « > » ou choisissez dans l’arborescence avec Parcourir.';
@@ -34,6 +82,7 @@ async function openForm(id,preset){
  formDraft._prevValue=src?src.value:undefined;
  formDraft._origImgs=(src?src.imgs||[]:[]).map(m=>m.id);
  const pm=src&&((src.imgs||[]).find(m=>m.role==='front')||(src.imgs||[])[0]);formDraft._origPrimary=pm?pm.id:null;
+ FORM_DR=findDraft(id);
  await preload(formDraft.imgs.map(m=>m.id));
  renderForm(true);
 }
@@ -51,23 +100,25 @@ function fieldHTML(f,it){
   case'date':inp=`<input type="date" name="${n}" value="${esc(v??'')}">`;break;
   case'url':inp=`<input type="url" name="${n}" value="${esc(v??'')}" placeholder="https://…">`;break;
   case'path':inp=`<div class="pair"><input type="text" name="${n}" value="${esc(normPath(v))}"${ph} list="dl_storages" autocomplete="off"><button type="button" class="btn sm" data-act="stPick">${ic('folder',15)} Parcourir</button></div><small class="hint" id="pathHint">${pathHint(v)}</small>`;break;
-  default:inp=`<input type="text" name="${n}" value="${esc(v??'')}"${ph} ${f.list?`list="dl_${f.list}"`:''} autocomplete="off">`;
+  default:inp=`<input type="text" name="${n}" value="${esc(v??'')}"${ph} ${f.list?`list="dl_${f.key==='grade'&&it.type==='note'?'gradesNote':f.list}"`:''} autocomplete="off">`;
    if(f.key==='certified')inp+=`<small class="hint" id="certHint">${certHint(v)}</small>`;
  }
  if(f.key==='paidRate')inp+=`<button type="button" class="btn sm" style="margin-top:6px" data-act="fetchRate">${ic('refresh',14)} Obtenir le cours (date d’acquisition)</button>`;
  return `<div class="fld${wide}"><label>${esc(f.label)}</label>${inp}</div>`;
 }
 function renderForm(first){
- const it=formDraft,fs=visibleFields(it),old=$('#modal .modal');const sc=old?old.scrollTop:0;
+ const it=formDraft,all=visibleFields(it),full=!!state.settings.formFull,fs=full?all:all.filter(f=>f.custom||FORM_MAIN.has(f.key)||filled(it[f.key])),old=$('#modal .modal');const sc=old?old.scrollTop:0;
  const secs=GROUPS.filter(g=>fs.some(f=>f.group===g)).map(g=>`<fieldset><legend>${g}</legend><div class="fgrid">${fs.filter(f=>f.group===g).map(f=>fieldHTML(f,it)).join('')}</div></fieldset>`).join('');
  const isNew=!state.items.some(i=>i.id===it.id);
  openModal(`<form id="itemForm" autocomplete="off"><div class="mhead"><h2>${isNew?'Nouvelle entrée':'Modifier l’entrée'}</h2><button type="button" class="x" data-act="close" aria-label="Fermer">${ic('x',22)}</button></div>
  <div class="actions" style="margin-bottom:14px;justify-content:space-between"><div class="fld" style="min-width:240px"><label>Cette entrée est</label><select name="_status" data-ch="formrefresh"><option value="owned" ${it.status!=='wish'?'selected':''}>Dans ma collection</option><option value="wish" ${it.status==='wish'?'selected':''}>Dans ma wishlist</option></select></div>
  <button type="button" class="btn sm" data-act="numista" title="Remplit les champs vides à partir du N# Numista, d’une référence catalogue ou de la dénomination">${ic('refresh',15)} Compléter depuis Numista</button></div>
+ ${FORM_DR?`<div class="notice">${ic('undo',18)}<span style="flex:1">Une saisie non enregistrée du ${esc(new Date(FORM_DR.t).toLocaleString('fr-FR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}))} a été retrouvée${FORM_DR.d.denomination?` : <b>${esc(FORM_DR.d.denomination)}</b>`:''}. Les photos ajoutées ce jour-là ne sont pas conservées.</span><button type="button" class="btn sm primary" data-act="draftUse">Reprendre</button><button type="button" class="btn sm" data-act="draftNo">Ignorer</button></div>`:''}
  <div class="photos">${galleryHTML(it)}</div>
  ${secs}
+ <p style="margin:0 0 14px"><button type="button" class="btn sm" data-act="formFull" aria-expanded="${full}">${ic(full?'up':'down',15)} ${full?'Formulaire court':`Plus de détails (${all.length-fs.length} autres champs)`}</button></p>
  ${datalists(Object.keys(lists))}
- <div class="actions end"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn primary" type="submit">Enregistrer</button></div></form>`,true);
+ <div class="actions end"><button type="button" class="btn" data-act="formCancel">Annuler</button>${isNew?`<button type="button" class="btn" data-act="saveNext" title="Garde le type, le pays, l’émetteur et la devise pour la suivante">Enregistrer et ajouter une autre</button>`:''}<button class="btn primary" type="submit">Enregistrer</button></div></form>`,true);
  const m=$('#modal .modal');if(m&&!first)m.scrollTop=sc;
  if(first){const d=$('input[name=denomination]');d&&d.focus()}
 }
@@ -75,7 +126,7 @@ function collectForm(){
  const form=$('#itemForm');if(!form||!formDraft)return;const it=formDraft;
  it.status=form.elements._status.value;
  visibleFields(it).forEach(f=>{
-  if(f.type==='catalogs'){it.cats=$$('input[name=cats]:checked',form).map(x=>x.value);return}
+  if(f.type==='catalogs'){if(!$('input[name=cats]',form))return;it.cats=$$('input[name=cats]:checked',form).map(x=>x.value);return}
   const el=form.elements[f.key];if(!el)return;let v;
   if(f.type==='checkbox')v=el.checked;
   else if(f.type==='number'||f.type==='money')v=el.value===''?null:parseFloat(el.value);
@@ -84,25 +135,52 @@ function collectForm(){
   it[f.key]=v;
  });
 }
-async function saveItem(){
+/* N'annonce « Enregistré » qu'une fois l'écriture acceptée (ou mise en file d'attente hors ligne). En cas d'échec, le formulaire
+   reste ouvert avec les photos, et la fiche affichée revient à son état précédent. */
+let SAVING=false;
+const saveBusy=on=>{SAVING=on;$$('#itemForm [type=submit],#itemForm [data-act=saveNext]').forEach(b=>{b.disabled=on})};
+async function saveItem(next){
+ if(SAVING||!formDraft)return;
  collectForm();const it=formDraft;
  if(!String(it.denomination||'').trim()){toast('Indiquez une dénomination');return}
  if(it.status!=='wish'&&!it.qty)it.qty=1;
  if(it._dupOk)delete it._dupOk;
- else if(!state.items.some(x=>x.id===it.id)&&typeof dupAsk==='function'){const d=findDups([it]);if(d.length){dupAsk(d[0][1],it);return}}
+ else if(!state.items.some(x=>x.id===it.id)&&typeof dupAsk==='function'){const d=findDups([it]);if(d.length){dupAsk(d[0][1],it,next);return}}
+ saveBusy(true);
+ try{const r=await writeDraft(it);if(r){draftDrop();closeModal();render();toast('Enregistré');afterSave(r.it,r.fresh,next)}}
+ catch(e){fail(e)}finally{saveBusy(false)}
+}
+async function writeDraft(draft){
+ const it=clone(draft),prev=state.items.find(x=>x.id===it.id),fresh=!prev;
+ delete it._origImgs;delete it._origPrimary;
  if(it.status!=='wish'&&!isEmpty(it.value)&&!isNaN(+it.value)&&(isEmpty(it._prevValue)||+it._prevValue!==+it.value))addHist(it,today(),+it.value);
- const ids=new Set((it.imgs||[]).map(m=>m.id));
- try{
-  for(const m of it.imgs)if(DRAFT.has(m.id))await Store.images.put(state.userId,m.id,DRAFT.get(m.id));
-  const gone=(it._origImgs||[]).filter(id=>!ids.has(id));if(gone.length){await Store.images.bulkDelete(state.userId,gone);gone.forEach(forgetImg)}
-  const prim=it.imgs.find(m=>m.role==='front')||it.imgs[0];
-  if(!prim)it.cover='';else if(prim._c)it.cover=prim._c;else if(prim.id!==it._origPrimary){const b=DRAFT.get(prim.id)||await Store.images.get(state.userId,prim.id);if(b)it.cover=await coverOf(b)}
- }catch(e){fail(e)}
- it.imgs.forEach(m=>{delete m._c;DRAFT.delete(m.id)});
- delete it._origImgs;delete it._origPrimary;delete it._prevValue;it.updated=Date.now();
- const fresh=!state.items.some(x=>x.id===it.id);
+ delete it._prevValue;
+ for(const m of it.imgs)if(DRAFT.has(m.id))await Store.images.put(state.userId,m.id,DRAFT.get(m.id));
+ const prim=it.imgs.find(m=>m.role==='front')||it.imgs[0];
+ if(!prim)it.cover='';else if(prim._c)it.cover=prim._c;else if(prim.id!==draft._origPrimary){const b=DRAFT.get(prim.id)||await Store.images.get(state.userId,prim.id);if(b)it.cover=await coverOf(b)}
+ it.imgs.forEach(m=>{delete m._c});it.updated=Date.now();
  EXT.beforeSave.forEach(fn=>{try{fn(it,fresh)}catch(e){console.error(e)}});
- putItems([it]);closeModal();render();toast('Enregistré');
+ if(!await putItems([it])){
+  if(prev){state.items=state.items.map(x=>x.id===it.id?prev:x);recordPut([prev])}else{recordDel([it]);state.items=state.items.filter(x=>x.id!==it.id)}
+  return null;
+ }
+ /* les photos retirées ne sont effacées qu'une fois la fiche enregistrée sans elles */
+ const ids=new Set(it.imgs.map(m=>m.id)),gone=(draft._origImgs||[]).filter(id=>!ids.has(id));
+ it.imgs.forEach(m=>DRAFT.delete(m.id));
+ if(gone.length){gone.forEach(forgetImg);Store.images.bulkDelete(state.userId,gone).catch(e=>console.warn('photos retirées',e))}
+ return{it,fresh};
+}
+/* fiche suivante d'une même série de saisie : ce qui change rarement est repris */
+function nextForm(it){openForm(null,Object.fromEntries(['type','status','country','issuer','currency','ruler','dynasty','storage'].map(k=>[k,it[k]])))}
+Object.assign(ACT_FORM,{
+ saveNext:()=>saveItem(true),
+ formCancel:()=>{draftDrop();closeModal()},
+ formFull:()=>{collectForm();state.settings.formFull=!state.settings.formFull;savePrefs();renderForm()},
+ draftUse:()=>{const d=FORM_DR&&FORM_DR.d;if(!d)return;FORM_DR=null;formDraft=Object.assign(formDraft,clone(d));renderForm()},
+ draftNo:()=>{draftDrop();renderForm()},
+});
+function afterSave(it,fresh,next){
+ if(next){nextForm(it);return}
  if(fresh&&it.status!=='wish'&&typeof offerWishMatch==='function')setTimeout(()=>offerWishMatch(it),250);
 }
 
@@ -114,14 +192,19 @@ async function fileToCanvas(file){const url=URL.createObjectURL(file);try{return
 function encode(c,alpha){if(alpha){const w=c.toDataURL('image/webp',.86);return w.startsWith('data:image/webp')?w:c.toDataURL('image/png')}
  const o=document.createElement('canvas');o.width=c.width;o.height=c.height;const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(c,0,0);return o.toDataURL('image/jpeg',.85)}
 function scaled(c,max){const k=Math.min(1,max/Math.max(c.width,c.height));if(k===1)return c;const o=document.createElement('canvas');o.width=Math.round(c.width*k);o.height=Math.round(c.height*k);const x=o.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,o.width,o.height);return o}
-const crop={src:null,side:null,rot:0,shape:'none',zoom:1,ox:0,oy:0,drag:null};
+const crop={src:null,side:null,rot:0,fine:0,ar:2,shape:'none',zoom:1,ox:0,oy:0,drag:null};
+const cropAngle=()=>crop.rot+crop.fine;
+/* cadre de découpe dans le canevas S×S : carré, sauf pour un billet (largeur/hauteur = crop.ar) */
+const cropFrame=S=>crop.shape!=='rect'?[S,S]:crop.ar>=1?[S,S/crop.ar]:[S*crop.ar,S];
 function openCropper(side,srcCanvas){
- Object.assign(crop,{src:srcCanvas,idx:side,rot:0,shape:formDraft&&formDraft.type==='note'?'none':'circle',zoom:1,ox:0,oy:0,drag:null});
- openModal2(`<div class="mhead"><div><h2>Cadrer l’image</h2><p class="muted small">Faites glisser pour centrer la pièce, molette ou curseur pour zoomer.</p></div><button class="x" data-act="close2" aria-label="Fermer">${ic('x',22)}</button></div>
+ Object.assign(crop,{src:srcCanvas,idx:side,rot:0,fine:0,ar:noteRatio(formDraft,srcCanvas),shape:formDraft&&formDraft.type==='note'?'rect':'circle',zoom:1,ox:0,oy:0,drag:null});
+ openModal2(`<div class="mhead"><div><h2>Cadrer l’image</h2><p class="muted small">Faites glisser pour centrer ${formDraft&&formDraft.type==='note'?'le billet':'la pièce'}, molette ou curseur pour zoomer.</p></div><button class="x" data-act="close2" aria-label="Fermer">${ic('x',22)}</button></div>
  <div class="cropwrap"><canvas id="cropc" width="840" height="840"></canvas></div>
- <div class="actions" style="justify-content:center;margin-top:14px"><div class="seg" id="cropShape">${[['none','Image entière'],['square','Carré'],['circle','Cercle']].map(([v,l])=>`<button data-act="cropShape" data-v="${v}" class="${crop.shape===v?'on':''}">${l}</button>`).join('')}</div>
+ <div class="actions" style="justify-content:center;margin-top:14px"><div class="seg" id="cropShape">${[['none','Image entière'],['rect','Billet'],['square','Carré'],['circle','Cercle']].map(([v,l])=>`<button data-act="cropShape" data-v="${v}" class="${crop.shape===v?'on':''}">${l}</button>`).join('')}</div>
  <button class="btn sm" data-act="cropRot" data-d="-90" title="Pivoter à gauche">${ic('rotl',16)}</button><button class="btn sm" data-act="cropRot" data-d="90" title="Pivoter à droite">${ic('rotr',16)}</button>
- <label class="chk small" style="min-width:180px">Zoom <input type="range" min="1" max="4" step="0.01" value="1" data-in="cropzoom" id="cropz"></label></div>
+ <label class="chk small" style="min-width:180px">Zoom <input type="range" min="1" max="4" step="0.01" value="1" data-in="cropzoom" id="cropz"></label>
+ <label class="chk small" style="min-width:180px">Redresser <input type="range" min="-10" max="10" step="0.1" value="0" data-in="cropfine" id="cropf"></label>
+ <label class="chk small" id="cropArL" style="min-width:180px">Format <input type="range" min="0.4" max="3" step="0.01" value="${crop.ar}" data-in="cropar"></label></div>
  <div class="actions end"><button class="btn" data-act="close2">Annuler</button><button class="btn primary" data-act="cropApply">${ic('check',16)} Appliquer</button></div>`);
  const c=$('#cropc');
  c.addEventListener('pointerdown',e=>{if(crop.shape==='none')return;c.setPointerCapture(e.pointerId);crop.drag={x:e.clientX,y:e.clientY,ox:crop.ox,oy:crop.oy}});
@@ -131,25 +214,27 @@ function openCropper(side,srcCanvas){
  drawCrop();
 }
 function cropGeom(S){
- const s=crop.src,rw=crop.rot%180?s.height:s.width,rh=crop.rot%180?s.width:s.height;
- const sc=crop.shape==='none'?Math.min(S/rw,S/rh):Math.max(S/rw,S/rh)*crop.zoom;
- if(crop.shape==='none'){crop.ox=0;crop.oy=0}else{const mx=Math.max(0,(rw*sc-S)/2),my=Math.max(0,(rh*sc-S)/2);crop.ox=Math.max(-mx,Math.min(mx,crop.ox));crop.oy=Math.max(-my,Math.min(my,crop.oy))}
- return{rw,rh,sc};
+ const s=crop.src,rw=crop.rot%180?s.height:s.width,rh=crop.rot%180?s.width:s.height,[fw,fh]=cropFrame(S);
+ const sc=crop.shape==='none'?Math.min(S/rw,S/rh):Math.max(fw/rw,fh/rh)*crop.zoom;
+ if(crop.shape==='none'){crop.ox=0;crop.oy=0}else{const mx=Math.max(0,(rw*sc-fw)/2),my=Math.max(0,(rh*sc-fh)/2);crop.ox=Math.max(-mx,Math.min(mx,crop.ox));crop.oy=Math.max(-my,Math.min(my,crop.oy))}
+ return{rw,rh,sc,fw,fh};
 }
-function paint(x,S,sc,f=1){x.save();x.translate(S/2+crop.ox*f,S/2+crop.oy*f);x.rotate(crop.rot*Math.PI/180);x.scale(sc,sc);x.drawImage(crop.src,-crop.src.width/2,-crop.src.height/2);x.restore()}
+function paint(x,W,H,sc,f=1){x.save();x.translate(W/2+crop.ox*f,H/2+crop.oy*f);x.rotate(cropAngle()*Math.PI/180);x.scale(sc,sc);x.drawImage(crop.src,-crop.src.width/2,-crop.src.height/2);x.restore()}
 function drawCrop(){
  const c=$('#cropc');if(!c)return;const S=c.width,x=c.getContext('2d');x.clearRect(0,0,S,S);
- const{sc}=cropGeom(S);x.imageSmoothingQuality='high';paint(x,S,sc);
+ const{sc,fw,fh}=cropGeom(S),fx=(S-fw)/2,fy=(S-fh)/2;x.imageSmoothingQuality='high';paint(x,S,S,sc);
+ if(crop.shape==='rect'){x.save();x.fillStyle='rgba(0,0,0,.6)';x.beginPath();x.rect(0,0,S,S);x.rect(fx,fy,fw,fh);x.fill('evenodd');x.strokeStyle='rgba(255,255,255,.85)';x.lineWidth=3;x.strokeRect(fx+1.5,fy+1.5,fw-3,fh-3);x.restore()}
  if(crop.shape==='circle'){x.save();x.fillStyle='rgba(0,0,0,.6)';x.beginPath();x.rect(0,0,S,S);x.arc(S/2,S/2,S/2-3,0,Math.PI*2,true);x.fill('evenodd');x.strokeStyle='rgba(255,255,255,.85)';x.lineWidth=3;x.beginPath();x.arc(S/2,S/2,S/2-3,0,Math.PI*2);x.stroke();x.restore()}
- if(crop.shape!=='none'){x.save();x.strokeStyle='rgba(255,255,255,.25)';x.lineWidth=1;for(const t of[1/3,2/3]){x.beginPath();x.moveTo(S*t,0);x.lineTo(S*t,S);x.moveTo(0,S*t);x.lineTo(S,S*t);x.stroke()}x.restore()}
+ if(crop.shape!=='none'){x.save();x.strokeStyle='rgba(255,255,255,.25)';x.lineWidth=1;for(const t of[1/3,2/3]){x.beginPath();x.moveTo(fx+fw*t,fy);x.lineTo(fx+fw*t,fy+fh);x.moveTo(fx,fy+fh*t);x.lineTo(fx+fw,fy+fh*t);x.stroke()}x.restore()}
+ const al=$('#cropArL');if(al)al.hidden=crop.shape!=='rect';
  $$('#cropShape button').forEach(b=>b.classList.toggle('on',b.dataset.v===crop.shape));
 }
 function exportCrop(){
- const S=$('#cropc').width,{rw,rh,sc}=cropGeom(S);const out=document.createElement('canvas'),x=out.getContext('2d');x.imageSmoothingQuality='high';
- if(crop.shape==='none'){const k=Math.min(1,IMG_FULL/Math.max(rw,rh));out.width=Math.round(rw*k);out.height=Math.round(rh*k);x.translate(out.width/2,out.height/2);x.rotate(crop.rot*Math.PI/180);x.scale(k,k);x.drawImage(crop.src,-crop.src.width/2,-crop.src.height/2)}
- else{const N=Math.max(64,Math.round(Math.min(IMG_FULL,S/sc)));out.width=out.height=N;const f=N/S;
+ const S=$('#cropc').width,{rw,rh,sc,fw,fh}=cropGeom(S);const out=document.createElement('canvas'),x=out.getContext('2d');x.imageSmoothingQuality='high';
+ if(crop.shape==='none'){const k=Math.min(1,IMG_FULL/Math.max(rw,rh));out.width=Math.round(rw*k);out.height=Math.round(rh*k);x.translate(out.width/2,out.height/2);x.rotate(cropAngle()*Math.PI/180);x.scale(k,k);x.drawImage(crop.src,-crop.src.width/2,-crop.src.height/2)}
+ else{const big=Math.max(fw,fh),N=Math.max(64,Math.round(Math.min(IMG_FULL,big/sc))),f=N/big;out.width=Math.round(fw*f);out.height=Math.round(fh*f);x.imageSmoothingQuality='high';
   if(crop.shape==='circle'){x.beginPath();x.arc(N/2,N/2,N/2,0,Math.PI*2);x.clip()}
-  paint(x,N,sc*f,f)}
+  paint(x,out.width,out.height,sc*f,f)}
   return packCanvas(out,crop.shape==='circle');
 }
 const canvasBlob=(c,type,q)=>new Promise(res=>c.toBlob(res,type,q));

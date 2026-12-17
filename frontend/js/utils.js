@@ -4,7 +4,9 @@ const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-3);
-const today=()=>new Date().toISOString().slice(0,10);
+/* date du jour à l'heure locale (toISOString donnerait la veille ou le lendemain près de minuit) */
+const dayISO=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today=()=>dayISO(new Date());
 const uniq=a=>[...new Set(a.filter(x=>x!==undefined&&x!==null&&x!==''))];
 const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 const pl=(n,a,b)=>`${n} ${n>1?b:a}`;
@@ -17,7 +19,7 @@ const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const slug=s=>norm(s).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'collection';
 const dateFR=x=>new Date(x).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
 const MONTHS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
-const IMG_KEYS=new Set(['front','back','frontT','backT']);
+const IMG_KEYS=new Set(['front','back','frontT','backT','cover','_rev','_base']);
 const ICON={
  home:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
  chev:'<path d="M9 6l6 6-6 6"/>',
@@ -30,7 +32,7 @@ const ICON={
  calc:'<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 11h2M14 11h2M8 15h2M14 15h2M8 19h2M14 19h2"/>',
  sliders:'<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
- x:'<path d="M6 6l12 12M18 6L6 18"/>',edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+ x:'<path d="M6 6l12 12M18 6L6 18"/>',
  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
  link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -117,6 +119,7 @@ const F=(key,label,type,o={})=>Object.assign({key,label,type,group:'Identificati
 const CO={group:'Caractéristiques',applies:'coin'},NO={group:'Caractéristiques',applies:'note'};
 const RARITY=[['C','Courante'],['R','R — Rare'],['RR','RR — Très rare'],['RRR','RRR — Extrêmement rare'],['RRRR','RRRR — Exceptionnelle'],['U','Unique']];
 const AXIS=[['12','↑↑ 12 h (0°) — frappe médaille'],['6','↑↓ 6 h (180°) — frappe monnaie'],['3','→ 3 h (90°)'],['9','← 9 h (270°)'],['other','Autre / irrégulière']];
+const NOTE_KINDS=[['circulation','Circulation'],['replacement','Remplacement'],['specimen','Spécimen'],['proof','Épreuve / essai'],['emergency','Nécessité'],['assignat','Assignat'],['military','Militaire / occupation'],['commemorative','Commémoratif'],['error','Fauté'],['private','Banque privée']];
 const BUILTIN=[
  F('type','Type','select',{core:true,options:[['coin','Pièce'],['note','Billet']]}),
  F('country','Pays actuel (pour la carte)','country',{core:true}),
@@ -134,6 +137,7 @@ const BUILTIN=[
  F('mintage','Tirage','number',{group:'Références'}),
  F('engraver','Graveur','text',{group:'Références',list:'engravers'}),
  F('hoard','Trésor / lot d’origine','text',{group:'Références',list:'hoards'}),
+ F('findspot','Lieu de découverte','text',{group:'Références',private:true}),
  F('overstruck','Surfrappe sur (type de la pièce d’origine)','text',{group:'Références'}),
  F('symbols','Symboles, monogrammes, différents','text',{group:'Références',ph:'☧, ⚓, Λ, étoile…'}),
  F('mint','Atelier monétaire','text',CO),
@@ -145,15 +149,25 @@ const BUILTIN=[
  F('axis','Axe des coins (orientation du revers)','select',{...CO,options:AXIS}),
  F('material','Support','text',{...NO,list:'materials'}),
  F('printer','Imprimeur','text',NO),
- F('size','Dimensions (mm)','text',NO),
+ F('size','Dimensions (mm)','text',{...NO,ph:'largeur × hauteur, ex. 140 × 75'}),
+ F('issueDate','Date portée sur le billet','date',NO),
  F('serial','Numéro de série','text',NO),
+ F('prefix','Alphabet / préfixe','text',{...NO,ph:'O.1234'}),
  F('signatures','Signatures','text',NO),
+ F('noteKind','Nature de l’émission','select',{...NO,options:NOTE_KINDS}),
+ F('portrait','Personnage représenté','text',{group:'Description',applies:'note',list:'portraits',ph:'Blaise Pascal, Marie Curie…'}),
+ F('vignette','Lieu, monument ou scène','text',{group:'Description',applies:'note',list:'vignettes',ph:'Le Puy-de-Dôme, une scène de moisson…'}),
+ F('watermark','Filigrane','text',{...NO,ph:'Tête de Marianne'}),
+ F('security','Éléments de sécurité','text',{...NO,ph:'fil, hologramme, encre à couleur changeante…'}),
+ F('withdrawn','Retrait / fin du cours légal','text',{...NO,ph:'17 février 2005'}),
+ F('defects','Défauts et manipulations','text',{group:'État',applies:'note',list:'defects',ph:'pli central, trous d’épingle, restauré…'}),
  F('grade','État / grade','text',{group:'État',list:'grades'}),
  F('variety','Variété / erreur','text',{group:'État'}),
  F('certified','Certification','text',{group:'État',ph:'PCGS MS65 12345678, NGC 1234567-001…'}),
  F('rarity','Rareté','select',{group:'État',options:RARITY}),
  F('obverse','Avers / recto','textarea',{group:'Description'}),
  F('reverse','Revers / verso','textarea',{group:'Description'}),
+ F('legend','Légendes (texte gravé, pour le décodeur)','textarea',{group:'Description'}),
  F('qty','Quantité','number',{group:'Collection',scope:'owned'}),
  F('storage','Emplacement','path',{group:'Collection',scope:'owned',list:'storages',ph:'Meuble > Tiroir 2 > Classeur bleu > Page 4',private:true}),
  F('trade','Disponible à l’échange','checkbox',{group:'Collection',scope:'owned'}),
@@ -172,6 +186,7 @@ const BUILTIN=[
  F('link','Lien','url',{group:'Notes'}),
  F('cats','Catalogues et coffrets','catalogs',{group:'Collection'}),
  F('anecdote','Anecdote historique (avec sa source ci-dessous)','textarea',{group:'Notes'}),
+ F('story','Récit de la pièce (Markdown)','markdown',{group:'Notes'}),
  F('anecdoteSrc','Source de l’anecdote (ouvrage, URL…)','text',{group:'Notes'}),
  F('tags','Étiquettes (séparées par des virgules)','text',{group:'Notes',list:'tags'}),
  F('notes','Notes personnelles (Markdown, LaTeX avec $…$)','markdown',{group:'Notes',private:true})
@@ -185,5 +200,8 @@ const ISSUERS=[
  'Indochine française','Afrique-Occidentale française','Rhodésie','Zaïre','Ceylan','Confédération sudiste'];
 const METALS=['Or','Or 900‰','Or 916‰','Argent','Argent 835‰','Argent 900‰','Argent 925‰','Bronze','Cuivre','Laiton','Nickel','Cupronickel','Billon','Aluminium','Zinc','Acier','Acier plaqué','Bimétallique','Électrum','Platine','Palladium'];
 const GRADES=['B','TB','TTB','SUP','SPL','FDC','BE','G','VG','F','VF','XF','AU','UNC','MS-60','MS-63','MS-65','PF-65','NEUF'];
+/* billets : usages français (NEUF…), puis anglo-saxons, puis note chiffrée PMG / PCGS */
+const NOTE_GRADES=['NEUF','pr.NEUF','SPL','SUP','TTB','TB','B','AB','UNC','AU','XF','VF','F','VG','G','PMG 70','PMG 67 EPQ','PMG 65 EPQ','PMG 58','PMG 45','PMG 30','PMG 20'];
+const NOTE_DEFECTS=['pli central','plis multiples','trous d’épingle','trous d’agrafe','déchirure','coin manquant','taches','annotation','décoloration','lavé','pressé','restauré','collé'];
 const PERIODS=[['antiquite','Antiquité (→ 476)',null,476],['moyenage','Moyen Âge (477–1492)',477,1492],['modernes','Temps modernes (1493–1799)',1493,1799],['xix','XIXe siècle',1800,1899],['xx','XXe siècle',1900,1999],['xxi','XXIe siècle',2000,null]];
 const optionsOf=f=>(f.options||[]).map(o=>Array.isArray(o)?o:[o,o]);

@@ -23,8 +23,6 @@ Object.assign(ACT,{
 });
 
 /* ---------- échelle d'états (indicative, FR + anglo-saxon) ---------- */
-const GRADE_RANK={B:1,G:1,VG:1.5,TB:2,F:2,TTB:3,VF:3,SUP:4,XF:4,SPL:5,AU:5,'MS-60':5.5,FDC:6,UNC:6,NEUF:6,'MS-63':6,'MS-65':6.5,'PF-65':6.5,BE:6.5};
-const gradeRank=g=>{const k=String(g||'').toUpperCase().replace(/\s+/g,'').replace(/[^A-Z0-9-]/g,'');return GRADE_RANK[k]??null};
 
 /* ---------- panneau de tête de la wishlist ---------- */
 const wishOpen=()=>state.items.filter(i=>i.status==='wish'&&i.wishStatus!=='bought');
@@ -86,7 +84,7 @@ function wishCandidates(it){
 }
 function wishVerdict(w,it){
  const r=[],min=gradeRank(w.minGrade),g=gradeRank(it.grade);
- if(w.minGrade){if(min!==null&&g!==null)r.push(g>=min?`état ${esc(it.grade)} ≥ minimum ${esc(w.minGrade)}`:`état ${esc(it.grade)} inférieur au minimum ${esc(w.minGrade)}`);else r.push(`état minimal souhaité : ${esc(w.minGrade)} — à vérifier`)}
+ if(w.minGrade){if(min>=0&&g>=0)r.push(g>=min?`état ${esc(it.grade)} ≥ minimum ${esc(w.minGrade)}`:`état ${esc(it.grade)} inférieur au minimum ${esc(w.minGrade)}`);else r.push(`état minimal souhaité : ${esc(w.minGrade)} — à vérifier`)}
  if(!isEmpty(w.target)&&!isEmpty(it.paid)){const u=(+it.paid)/qtyOf(it);r.push(u<=+w.target?`prix payé ${fmtMoney(u)} ≤ maximum ${fmtMoney(w.target)}`:`prix payé ${fmtMoney(u)} > maximum ${fmtMoney(w.target)}`)}
  return r.join(' · ');
 }

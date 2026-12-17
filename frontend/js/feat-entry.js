@@ -53,16 +53,21 @@ document.addEventListener('paste',e=>{
  lines.forEach((ln,i)=>ln.split('\t').forEach((c,j)=>{const k=cols[c0+j];if(k)ENT.rows[r0+i].v[k]=c.trim()}));
  render();toast(pl(lines.length,'ligne collée','lignes collées'));
 });
-async function entThumb(file){try{const u=URL.createObjectURL(file);const im=await loadImage(u);const c=scaled(toCanvas(im,160),80);URL.revokeObjectURL(u);return c.toDataURL('image/jpeg',.7)}catch(e){return''}}
+/* même traitement que le formulaire : photo redimensionnée et réencodée, donc sans position GPS ni autres données de l'appareil */
+async function entPhoto(r,file){
+ try{const c=await fileToCanvas(file),p=await packCanvas(c,false);r.img=p.blob;r.cover=p.cover;r.thumb=scaled(c,80).toDataURL('image/jpeg',.7);return true}
+ catch(e){console.warn(e);return false}
+}
+const entBad=l=>toast(`Photo illisible : ${l.slice(0,3).join(', ')}${l.length>3?'…':''}${l.some(n=>/\.hei[cf]$/i.test(n))?' (format HEIC : choisissez JPEG dans les réglages de l’appareil photo)':''}`);
 Object.assign(CH,{
  entStatus:t=>{ENT.status=t.value},
  entPhotos:async t=>{
-  const fs=[...t.files];t.value='';let n=0;
-  for(const f of fs){let i=ENT.rows.findIndex(r=>!entFilled(r));if(i<0){ENT.rows.push(entRow());ENT.n=ENT.rows.length;i=ENT.rows.length-1}
-   ENT.rows[i].img=f;ENT.rows[i].thumb=await entThumb(f);n++}
-  render();toast(pl(n,'photo ajoutée','photos ajoutées')+' : complétez la dénomination de chaque ligne');
+  const fs=[...t.files],bad=[];t.value='';let n=0;
+  for(const f of fs){const r=entRow();if(!await entPhoto(r,f)){bad.push(f.name);continue}
+   const i=ENT.rows.findIndex(x=>!entFilled(x));if(i<0){ENT.rows.push(r);ENT.n=ENT.rows.length}else ENT.rows[i]=r;n++}
+  render();if(bad.length)entBad(bad);else toast(pl(n,'photo ajoutée','photos ajoutées')+' : complétez la dénomination de chaque ligne');
  },
- entRowPhoto:async t=>{const f=t.files[0],r=ENT.rows[+t.dataset.r];t.value='';if(!f||!r)return;r.img=f;r.thumb=await entThumb(f);render()}
+ entRowPhoto:async t=>{const f=t.files[0],r=ENT.rows[+t.dataset.r];t.value='';if(!f||!r)return;if(await entPhoto(r,f))render();else entBad([f.name])}
 });
 Object.assign(ACT,{
  entTab:t=>{ENT.tab=t.dataset.t;render()},
@@ -76,12 +81,14 @@ Object.assign(ACT,{
   items.forEach(i=>{const k=dupKey(i);if(seen.has(k))inner.push([i,seen.get(k)]);else seen.set(k,i)});
   const go=async skip=>{
    const list=items.filter(i=>!skip.has(i.id));
+   let lost=0;toast('Enregistrement…');
    for(const it of list){
     const r=it._row;delete it._row;
-    if(r&&r.img){const id='im_'+uid();try{await Store.images.put(state.userId,id,r.img);it.imgs=[{id,role:'front'}];it.cover=await coverOf(r.img)}catch(e){console.warn(e)}}
+    if(r&&r.img){const id='im_'+uid();try{await Store.images.put(state.userId,id,r.img);it.imgs=[{id,role:'front'}];it.cover=r.cover||await coverOf(r.img)}catch(e){lost++;console.warn(e)}}
     EXT.beforeSave.forEach(fn=>{try{fn(it,true)}catch(e){console.error(e)}});
    }
-   await putItems(list);ENT.rows=[];ENT.n=8;closeModal();render();toast(pl(list.length,'fiche enregistrée','fiches enregistrées'));
+   if(!await putItems(list)){const s=new Set(list.map(i=>i.id));recordDel(list);state.items=state.items.filter(i=>!s.has(i.id));closeModal();return}   // le tableau reste rempli
+   ENT.rows=[];ENT.n=8;closeModal();render();toast(pl(list.length,'fiche enregistrée','fiches enregistrées')+(lost?`, mais ${pl(lost,'photo n’a pas pu être envoyée','photos n’ont pas pu être envoyées')}`:''));
   };
   const all=[...dups,...inner];
   if(!all.length){await go(new Set());return}
@@ -93,14 +100,14 @@ Object.assign(ACT,{
 });
 
 /* ---------- alerte de doublon à l'enregistrement d'une fiche (appelée par saveItem) ---------- */
-function dupAsk(ex,it){
- window._dupIt=it;
+function dupAsk(ex,it,next){
+ window._dupIt=it;window._dupNext=next;
  openModal2(`<div class="mhead"><h2>Cette pièce existe peut-être déjà</h2><button class="x" data-act="close2" aria-label="Fermer">${ic('x',22)}</button></div>
  <p>« <b>${esc(ex.denomination)}</b> » ${esc([cname(ex.country),fmtYear(ex.year)].filter(Boolean).join(', '))} est déjà dans ${ex.status==='wish'?'la wishlist':'la collection'} (quantité ${qtyOf(ex)}).</p>
  <div class="actions end" style="flex-wrap:wrap"><button class="btn" data-act="dupOpen" data-id="${ex.id}">Voir la fiche existante</button><button class="btn" data-act="dupAdd" data-id="${ex.id}">${ic('plus',15)} Ajouter ${qtyOf(it)} à la quantité existante</button><button class="btn primary" data-act="dupKeep">Créer quand même</button></div>`);
 }
 Object.assign(ACT,{
- dupKeep:()=>{if(window._dupIt)window._dupIt._dupOk=true;closeModal2();saveItem()},
+ dupKeep:()=>{if(window._dupIt)window._dupIt._dupOk=true;closeModal2();saveItem(window._dupNext)},
  dupOpen:t=>{closeModal2();closeModal();openDetail(t.dataset.id)},
  dupAdd:async t=>{const ex=state.items.find(i=>i.id===t.dataset.id),it=window._dupIt;if(!ex)return;await putItems([{...ex,qty:qtyOf(ex)+qtyOf(it),updated:Date.now()}]);(it.imgs||[]).forEach(m=>forgetImg(m.id));closeModal2();closeModal();render();toast('Quantité mise à jour sur la fiche existante')}
 });

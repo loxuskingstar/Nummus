@@ -42,7 +42,10 @@ async function shLoad(){
   el.innerHTML=l.length?`<div class="mlist">${l.map(x=>`<div class="mrow"><span><b>${esc(x.title||'Sans titre')}</b> <span class="muted small">${x.expires?'expire le '+esc(dateFR(x.expires*1000)):'sans expiration'} · ${x.views} vue${x.views>1?'s':''} · ${Math.max(1,Math.round(x.bytes/1024))} Ko</span></span><span></span><b><button class="link" data-act="shCopy" data-t="${esc(x.token)}">Copier le lien</button> · <button class="link" data-act="shDel" data-t="${esc(x.token)}">Révoquer</button></b></div>`).join('')}</div>`:'Aucun lien publié. Depuis une exposition : « Publier un lien ».'}catch(e){el.textContent='indisponible'}
 }
 Object.assign(ACT,{
- logout:async()=>{try{await Store.wipeMirror()}catch(e){}location.href='/logout'},
+ logout:async()=>{
+  if(Store.busy&&Store.busy()&&!confirm('Des modifications n’ont pas encore été envoyées au serveur. Se déconnecter maintenant les efface de cet appareil. Continuer ?'))return;
+  try{Object.keys(localStorage).filter(k=>k.startsWith('nummus.brouillon.')).forEach(k=>localStorage.removeItem(k))}catch(e){}
+  try{await Store.wipeMirror()}catch(e){}location.href='/logout'},
  srvRestore:async t=>{
   const n=t.dataset.name;if(!confirm(`Remplacer TOUTE la base actuelle par « ${n} » ?\n\nUne sauvegarde « pre-restore » de l’état actuel est créée avant, pour pouvoir revenir en arrière.`))return;
   const base=(CONFIG.api&&CONFIG.api.baseUrl)||'/api';

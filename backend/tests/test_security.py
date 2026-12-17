@@ -1,4 +1,7 @@
 import base64
+import hashlib
+import hmac
+import os
 import time
 
 from fastapi.testclient import TestClient
@@ -129,7 +132,9 @@ def test_password_change_and_sessions(tmp_path):
         with TestClient(m["main"].app, follow_redirects=False) as c2:
             assert c2.post("/login", data={"user": "nummus", "password": "secret"}).status_code == 401
             assert c2.post("/login", data={"user": "nummus", "password": "nouveau-mdp"}).status_code == 303
-        assert (tmp_path / "auth.json").stat().st_mode & 0o077 == 0
+        if os.name != "nt":                                                  # pas de droits POSIX sous Windows
+            assert (tmp_path / "auth.json").stat().st_mode & 0o077 == 0
+            assert (tmp_path / "session.key").stat().st_mode & 0o077 == 0
 
 
 def test_share_link_public_readonly(tmp_path):
@@ -149,3 +154,36 @@ def test_share_link_public_readonly(tmp_path):
         c.delete(f"/api/shares/{t}")
         with TestClient(m["main"].app) as anon:
             assert anon.get(f"/s/{t}").status_code == 404
+
+
+def test_proxy_header_cannot_be_spoofed(tmp_path):
+    m = load_app(tmp_path, NUMMUS_PASSWORD="secret", NUMMUS_AUTH_MAX_FAILS=3, NUMMUS_TRUST_PROXY=1)
+    m["security"]._fails.clear()
+    with TestClient(m["main"].app) as c:
+        hit = lambda i: c.get("/api/info", headers={**basic("nummus", "faux"), "X-Forwarded-For": f"10.0.0.{i}, 203.0.113.9"}).status_code
+        assert [hit(i) for i in range(5)] == [401, 401, 401, 429, 429]
+        ok = c.get("/api/info", headers={**basic("nummus", "secret"), "X-Forwarded-For": "203.0.113.10"})
+        assert ok.status_code == 200                                         # une autre adresse n'est pas bloquée
+
+
+def test_session_signature_needs_the_server_key(tmp_path):
+    m = load_app(tmp_path, NUMMUS_PASSWORD="secret")
+    exp = int(time.time()) + 1000
+    old = hashlib.sha256(b"nummus|nummus|secret").digest()                   # ancienne clé, calculable depuis le mot de passe
+    assert not m["security"].valid_token(f"{exp}.{hmac.new(old, str(exp).encode(), hashlib.sha256).hexdigest()}")
+    tok = m["security"].make_token()
+    assert load_app(tmp_path, NUMMUS_PASSWORD="secret")["security"].valid_token(tok)      # survit à un redémarrage
+
+
+def test_content_security_policy(client):
+    csp = client.get("/").headers["content-security-policy"]
+    assert "script-src 'self';" in csp and "object-src 'none'" in csp
+    assert "content-security-policy" not in client.get("/api/docs").headers
+
+
+def test_shares_disappear_with_the_profile(client):
+    client.put("/api/users/u", json={"id": "u", "name": "u"})
+    path = client.post("/api/shares", json={"user": "u", "html": "<!doctype html><p>x"}).json()["path"]
+    assert client.get(path).status_code == 200
+    client.delete("/api/users/u")
+    assert client.get(path).status_code == 404

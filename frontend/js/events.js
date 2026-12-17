@@ -14,8 +14,10 @@ const snapKey=s=>JSON.stringify(Object.keys(s).sort().map(k=>[k,s[k]]));
 let EV_LAST=new Map();       // id -> clé de l'instantané déjà journalisé
 let EV_QUEUE=[];             // événements en attente d'écriture
 async function primeEvents(uid){
- let list=[];try{list=await Store.events.list(uid)}catch(e){console.warn('journal indisponible',e)}
+ let list=[],lu=true;try{list=await Store.events.list(uid)}catch(e){lu=false;console.warn('journal indisponible',e)}
  state.events=list;EV_LAST=new Map();EV_QUEUE=[];
+ // journal illisible pour l'instant : ne pas réécrire d'événements de départ, ils feraient doublon avec les vrais
+ if(!lu){state.items.forEach(it=>EV_LAST.set(it.id,snapKey(snapOf(it))));return}
  const present=new Set();
  for(const e of list){if(e.kind==='put'){EV_LAST.set(e.id,snapKey(e.snap));present.add(e.id)}else if(e.kind==='del'){EV_LAST.delete(e.id);present.delete(e.id)}}
  // fiches sans événement (profil existant, import…) : événement de départ daté d'aujourd'hui
