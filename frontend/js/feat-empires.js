@@ -4,6 +4,7 @@
    Données : Cliopatria (Seshat Global History Databank), CC BY 4.0, simplifiées par tools/build-frontieres.py et rangées par
    tranches dans vendor/frontieres/ ; seule la tranche utile est chargée. Noms français : Wikidata.
    Ces contours sont une reconstitution parmi d'autres : frontières floues, souverainetés contestées et vassalités ne s'y lisent pas.
+   Zones sans État dans Cliopatria : couche « peuples et cultures » de historical-basemaps (GPL-3.0), voir plus bas.
    Une pièce est placée à son atelier s'il est connu, sinon au centre du pays actuel (point en pointillés).
    ===================================================================== */
 addModule('empires','Atlas historique','globe','Vos pièces sur la carte de leur époque : royaumes, empires et États disparus, de l’Antiquité à nos jours.',{after:'atlas',view:()=>viewEmpires(),after_:()=>empDraw(),vit:true});
@@ -11,8 +12,12 @@ const EMP={y:null,win:10,sel:null,ix:null,slices:new Map(),play:null,run:0};
 const EMP_MIN=-3400,EMP_MAX=2024;
 const empClamp=y=>Math.max(EMP_MIN,Math.min(EMP_MAX,Math.round(y)));
 const empIndex=()=>EMP.ix||(EMP.ix=fetch('vendor/frontieres/index.json').then(r=>{if(!r.ok)throw new Error('frontières');return r.json()}).catch(e=>{EMP.ix=null;throw e}));
-/* entités présentes une année donnée : [{f (GeoJSON), n (nom), en, wd, wp (page), a, b, i}] */
+/* entités présentes une année donnée : [{f (GeoJSON), n (nom), en, wd, wp (page), a, b, i, hb}] ;
+   États de Cliopatria, complétés là où elle n'a rien par la couche « peuples et cultures » */
 async function empFeats(y){
+ const c=await clioFeats(y);return[...c,...await peuFeats(y,c).catch(()=>[])];
+}
+async function clioFeats(y){
  const ix=await empIndex(),s=ix.slices.filter((x,k)=>k<ix.slices.length-1&&x<=y).pop();
  if(!EMP.slices.has(s)){
   if(EMP.slices.size>3)EMP.slices.delete(EMP.slices.keys().next().value);
@@ -27,7 +32,31 @@ const flatArea=g=>(g.type==='MultiPolygon'?g.coordinates:[g.coordinates]).reduce
 /* surface et boîte englobante calculées une fois par territoire (les tranches restent en cache) */
 const geoInfo=f=>f._g||(f._g={ar:flatArea(f.geometry),bb:(()=>{let x0=180,y0=90,x1=-180,y1=-90;(f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[f.geometry.coordinates]).forEach(p=>p[0].forEach(([x,y])=>{if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}));return[x0,y0,x1,y1]})()});
 const hitF=(f,x,y)=>{const b=geoInfo(f).bb;return x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]&&inGeom(f.geometry,x,y)};
-const smallest=(l,x,y)=>l.filter(p=>hitF(p.f,x,y)).sort((a,b)=>geoInfo(a.f).ar-geoInfo(b.f).ar)[0];
+const smallest=(l,x,y)=>l.filter(p=>hitF(p.f,x,y)).sort((a,b)=>!!a.hb-!!b.hb||geoInfo(a.f).ar-geoInfo(b.f).ar)[0];
+/* ---------- peuples et cultures ----------
+   historical-basemaps (André Ourednik, GPL-3.0), préparé par tools/build-peuples.py : une carte par année repère jusqu'en 1900,
+   avec chasseurs-cueilleurs, chefferies, cultures archéologiques et États absents de Cliopatria. On prend la carte la plus proche
+   et on n'en garde que les zones qui ne sont pas déjà, pour plus de moitié, couvertes par un État de Cliopatria. */
+const PEU={ix:null,maps:new Map(),cov:new Map()},PEU_MAX=1920,PEU_ID=1e5;
+const peuIndex=()=>PEU.ix||(PEU.ix=fetch('vendor/peuples/index.json').then(r=>{if(!r.ok)throw new Error('peuples');return r.json()}).catch(e=>{PEU.ix=null;throw e}));
+const peuNear=(ys,y)=>ys.reduce((a,b)=>Math.abs(b-y)<Math.abs(a-y)?b:a);
+function peuCovered(f,st){
+ const[x0,y0,x1,y1]=geoInfo(f).bb;let n=0,c=0;
+ for(let a=.1;a<1;a+=.2)for(let b=.1;b<1;b+=.2){const x=x0+(x1-x0)*a,y=y0+(y1-y0)*b;if(!inGeom(f.geometry,x,y))continue;n++;if(st.some(p=>hitF(p.f,x,y)))c++}
+ return n?c*2>n:st.some(p=>hitF(p.f,(x0+x1)/2,(y0+y1)/2));
+}
+async function peuFeats(y,st){
+ if(y>PEU_MAX)return[];
+ const ix=await peuIndex(),s=peuNear(ix.years,y),key=s+'|'+y;
+ if(PEU.cov.has(key))return PEU.cov.get(key);
+ if(!PEU.maps.has(s)){
+  if(PEU.maps.size>3)PEU.maps.delete(PEU.maps.keys().next().value);
+  PEU.maps.set(s,fetch(`vendor/peuples/${s}.json`).then(r=>{if(!r.ok)throw new Error('peuples');return r.json()}).then(t=>topojson.feature(t,t.objects.e).features.filter(f=>f.geometry)).catch(e=>{PEU.maps.delete(s);throw e}));
+ }
+ const out=(await PEU.maps.get(s)).filter(f=>!peuCovered(f,st)).map(f=>{const n=ix.names[f.properties.i];return{f,i:PEU_ID+f.properties.i,a:s,b:s,n:n[0],en:n[1],wd:'',wp:'',hb:true,prec:f.properties.p}});
+ if(PEU.cov.size>30)PEU.cov.delete(PEU.cov.keys().next().value);
+ PEU.cov.set(key,out);return out;
+}
 const empMid=i=>empClamp(!isEmpty(i.yearEnd)&&+i.yearEnd>+i.year?(+i.year + +i.yearEnd)/2:+i.year);
 /* position d'une fiche : atelier connu, sinon centre du pays actuel */
 async function empPlace(it){
@@ -43,7 +72,7 @@ async function polityOf(it){
  if(hit)return{...hit,y,why:'d’après l’émetteur'};
  const pt=await empPlace(it);if(!pt)return null;
  hit=smallest(fs,pt.lon,pt.lat);
- return hit?{...hit,y,pt,why:pt.ok?`d’après l’atelier (${pt.name})`:`d’après le centre du pays actuel (${pt.name})`}:null;
+ return hit?{...hit,y,pt,why:(pt.ok?`d’après l’atelier (${pt.name})`:`d’après le centre du pays actuel (${pt.name})`)+(hit.hb?`, sur la carte approximative des peuples et cultures de ${fmtYear(hit.a)}`:'')}:null;
 }
 const empColor=i=>`hsl(${(i*137.5)%360} 32% ${document.documentElement.dataset.theme==='light'?70:34}%)`;
 
@@ -58,17 +87,18 @@ async function empMap(el,o){
  const proj=d3.geoMercator(),fit=o.fit&&o.fit(fs);
  if(fit&&fit.length){let[x0,y0,x1,y1]=[180,85,-180,-85];fit.forEach(([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)});const dx=Math.max(4,(x1-x0)*.12),dy=Math.max(3,(y1-y0)*.12);proj.fitExtent([[10,10],[w-10,h-10]],{type:'MultiPoint',coordinates:[[Math.max(-180,x0-dx),Math.min(83,y1+dy)],[Math.min(180,x1+dx),Math.max(-70,y0-dy)]]})}
  else proj.fitExtent([[4,4],[w-4,h-4]],{type:'MultiPoint',coordinates:[[-180,76],[180,-57]]});
- /* projection point par point : les anneaux viennent de coordonnées planes, sans sens de parcours sphérique garanti */
- const ring=r=>r.map((c,i)=>{const p=proj([c[0],Math.max(-84,Math.min(84,c[1]))]);return(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)}).join('')+'Z';
+ /* projection point par point : les anneaux viennent de coordonnées planes, sans sens de parcours sphérique garanti ;
+    longitude bornée, car d3 ramène 180° à −180° (une zone qui touche l'antiméridien traverserait toute la carte) */
+ const ring=r=>r.map((c,i)=>{const p=proj([Math.max(-179.999,Math.min(179.999,c[0])),Math.max(-84,Math.min(84,c[1]))]);return(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)}).join('')+'Z';
  const path=g=>(g.type==='MultiPolygon'?g.coordinates:[g.coordinates]).map(p=>p.map(ring).join('')).join('');
  el.innerHTML='';
  const svg=d3.select(el).append('svg').attr('width',w).attr('height',h).attr('viewBox',`0 0 ${w} ${h}`),g=svg.append('g');
  const tip=d3.select(el).append('div').attr('class','tip').style('display','none'),hide=()=>tip.style('display','none');
  const show=(e,t)=>{const r=el.getBoundingClientRect();tip.html(t).style('display','block');const tw=tip.node().offsetWidth;let x=e.clientX-r.left+14;if(x+tw>r.width-6)x=e.clientX-r.left-tw-14;tip.style('left',Math.max(4,x)+'px').style('top',Math.max(4,e.clientY-r.top-10)+'px')};
  const wp=d3.geoPath(proj);g.selectAll('path.base').data(world).join('path').attr('class','base').attr('d',wp);
- fs.sort((a,b)=>geoInfo(b.f).ar-geoInfo(a.f).ar);
- g.selectAll('path.emp').data(fs).join('path').attr('class',p=>'emp'+(o.sel===p.i?' sel':'')+(o.has&&o.has.has(p.i)?' has':'')).attr('d',p=>path(p.f.geometry)).style('fill',p=>empColor(p.i))
-  .on('mousemove',(e,p)=>show(e,`<b>${esc(p.n)}</b>${o.has&&o.has.get(p.i)?`<br>${pl(o.has.get(p.i),'entrée','entrées')}`:''}`)).on('mouseleave',hide).on('click',(e,p)=>o.onClick&&o.onClick(p));
+ fs.sort((a,b)=>!!b.hb-!!a.hb||geoInfo(b.f).ar-geoInfo(a.f).ar);
+ g.selectAll('path.emp').data(fs).join('path').attr('class',p=>'emp'+(p.hb?' peu':'')+(o.sel===p.i?' sel':'')+(o.has&&o.has.has(p.i)?' has':'')).attr('d',p=>path(p.f.geometry)).style('fill',p=>empColor(p.i))
+  .on('mousemove',(e,p)=>show(e,`<b>${esc(p.n)}</b>${p.hb?'<br><span style="opacity:.7">peuples et cultures, limites approximatives</span>':''}${o.has&&o.has.get(p.i)?`<br>${pl(o.has.get(p.i),'entrée','entrées')}`:''}`)).on('mouseleave',hide).on('click',(e,p)=>o.onClick&&o.onClick(p));
  const xy=p=>proj([p.lon,p.lat]);
  if(o.line&&o.line.length>1)for(let i=1;i<o.line.length;i++){const a=xy(o.line[i-1]),b=xy(o.line[i]),mx=(a[0]+b[0])/2-(b[1]-a[1])*.14,my=(a[1]+b[1])/2+(b[0]-a[0])*.14;g.append('path').attr('class','trip'+(o.line[i].sure&&o.line[i-1].sure?'':' unc')).attr('d',`M${a}Q${mx},${my} ${b}`)}
  const pts=g.append('g');
@@ -82,7 +112,7 @@ async function empMap(el,o){
   .selectAll('button').on('click',function(){const z=+this.dataset.z;z===0?svg.transition().duration(300).call(zoom.transform,d3.zoomIdentity):svg.transition().duration(200).call(zoom.scaleBy,z>0?1.7:1/1.7)});
  return fs;
 }
-const EMP_CREDIT='<p class="muted small" style="margin-top:8px">Frontières simplifiées d’après <a class="link" href="https://github.com/Seshat-Global-History-Databank/cliopatria" target="_blank" rel="noopener noreferrer">Cliopatria</a> (Seshat), <a class="link" href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. Une reconstitution parmi d’autres : les limites anciennes sont souvent incertaines ou contestées.</p>';
+const EMP_CREDIT='<p class="muted small" style="margin-top:8px">Frontières simplifiées d’après <a class="link" href="https://github.com/Seshat-Global-History-Databank/cliopatria" target="_blank" rel="noopener noreferrer">Cliopatria</a> (Seshat), <a class="link" href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> ; zones pâles à bord pointillé (peuples et cultures, jusqu’en 1900) d’après <a class="link" href="https://github.com/aourednik/historical-basemaps" target="_blank" rel="noopener noreferrer">historical-basemaps</a> (André Ourednik), <a class="link" href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener noreferrer">GPL-3.0</a>. Une reconstitution parmi d’autres : les limites anciennes sont souvent incertaines ou contestées.</p>';
 
 /* ---------- vue ---------- */
 const empItems=()=>pool().filter(i=>i.status!=='wish'&&hasYear(i));
@@ -112,7 +142,7 @@ async function empDraw(){
 function empPanel(fs,inP,lost){
  const el=$('#emppanel');if(!el)return;const s=fs.find(p=>p.i===EMP.sel),list=i=>`<div class="row" data-act="open" data-id="${esc(i.id)}" tabindex="0"><span class="mini">${thumb(i,18)}</span><span><b>${esc(i.denomination)}</b><br><small class="muted">${esc([i.ruler||i.issuer,yearSpan(i)].filter(Boolean).join(', '))}</small></span><span></span></div>`;
  if(s){const its=(inP.get(s.i)||{items:[]}).items;
-  el.innerHTML=`<div class="mhead" style="margin-bottom:6px"><h2>${esc(s.n)}</h2><button class="x" data-act="empClear" aria-label="Retour">${ic('x',20)}</button></div><p class="muted small">Dans ces limites de ${esc(fmtYear(s.a))} à ${esc(fmtYear(s.b))}.</p>${s.wp||s.en?`<p style="margin:8px 0"><a class="btn sm" target="_blank" rel="noopener noreferrer" href="${esc(s.wp?wikiURL(s.wp):'https://www.wikidata.org/wiki/'+s.wd)}">${ic('book',14)} ${s.wp?'Wikipédia':'Wikidata'}</a></p>`:''}<div class="plist">${its.map(list).join('')||'<p class="muted">Aucune pièce de votre collection sur cette période.</p>'}</div>`;return}
+  el.innerHTML=`<div class="mhead" style="margin-bottom:6px"><h2>${esc(s.n)}</h2><button class="x" data-act="empClear" aria-label="Retour">${ic('x',20)}</button></div>${s.hb?`<p class="muted small">Peuples et cultures, d’après la carte de ${esc(fmtYear(s.a))} de historical-basemaps, la plus proche de l’année choisie. Limites ${s.prec===3?'établies':'approximatives'}.${s.en!==s.n?` Nom d’origine : ${esc(s.en)}.`:''}</p><p style="margin:8px 0"><a class="btn sm" target="_blank" rel="noopener noreferrer" href="https://fr.wikipedia.org/w/index.php?search=${encodeURIComponent(s.en)}">${ic('book',14)} Chercher sur Wikipédia</a></p>`:`<p class="muted small">Dans ces limites de ${esc(fmtYear(s.a))} à ${esc(fmtYear(s.b))}.</p>`}${s.hb?'':s.wp||s.en?`<p style="margin:8px 0"><a class="btn sm" target="_blank" rel="noopener noreferrer" href="${esc(s.wp?wikiURL(s.wp):'https://www.wikidata.org/wiki/'+s.wd)}">${ic('book',14)} ${s.wp?'Wikipédia':'Wikidata'}</a></p>`:''}<div class="plist">${its.map(list).join('')||'<p class="muted">Aucune pièce de votre collection sur cette période.</p>'}</div>`;return}
  const l=[...inP.values()].sort((a,b)=>b.items.length-a.items.length),n=l.reduce((s,x)=>s+x.items.length,0);
  el.innerHTML=`<h2>${esc(fmtYear(EMP.y))}</h2><p class="muted">${n?`${pl(n,'entrée','entrées')} dans ${pl(l.length,'territoire','territoires')}`:'Aucune entrée autour de cette année.'}</p><div class="plist">${l.map(x=>`<div class="row" data-act="empSel" data-i="${x.p.i}" tabindex="0" style="grid-template-columns:14px 1fr auto"><i class="empdot" style="background:${empColor(x.p.i)}"></i><b>${esc(x.p.n)}</b><span class="muted">${x.items.length}</span></div>`).join('')}</div>${lost.length?`<p class="muted small" style="margin-top:10px">${pl(lost.length,'entrée non placée','entrées non placées')} : ni pays, ni atelier connu, ou zone sans État cartographié.</p>`:''}`;
 }

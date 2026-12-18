@@ -1,193 +1,260 @@
 # Nummus
 
-Il s'agit avant tout d'un projet personnel, il n'est pas destiné à être mis à jour régulièrement et maintenu sur le long terme
+**Un gestionnaire de collection de pièces et de billets, tourné vers l’histoire des monnaies.**
 
-Gestionnaire de collection numismatique (pièces et billets) : interface web + API Python, un seul conteneur.
-Tout ce qui est à vous vit dans **un seul dossier, `data/`**, que l'on copie pour changer de serveur.
+Nummus range votre collection, de la pièce de 2 € commémorative au denier romain. Il raconte aussi ce qu’il y a derrière chaque pièce : qui l’a fait frapper, où, à quelle époque, ce qu’elle valait, et sur quel territoire elle circulait.
 
-```
-nummus/
-├── docker-compose.yml     # service unique, dossier ./data monté sur /data
-├── Dockerfile             # python:3.12-slim, utilisateur non privilégié
-├── .env.example           # variables d'environnement
-├── data/                  # ← VOS DONNÉES (ignoré par git)
-│   ├── db/                #   nummus.sqlite3 (base, images incluses)
-│   ├── backups/           #   copies cohérentes de la base (automatiques + manuelles + avant migration)
-│   └── logs/              #   nummus.log (rotation automatique)
-├── backend/               # API REST (FastAPI) + SQLite
-│   ├── app/
-│   │   ├── main.py        #   application, journaux, sert aussi le frontend
-│   │   ├── routes.py      #   contrat REST (profils, fiches, images, préférences, journal d'opérations, sauvegardes, Numista, cours)
-│   │   ├── db.py          #   SQLite (WAL) ; déplace automatiquement une ancienne base /data/nummus.sqlite3 vers db/
-│   │   ├── migrations.py  #   migrations de schéma versionnées (PRAGMA user_version)
-│   │   ├── backup.py      #   sauvegardes (API de sauvegarde SQLite) et rotation
-│   │   ├── cli.py         #   info · migrate · backup · dump · load
-│   │   ├── security.py    #   authentification HTTP Basic facultative
-│   │   └── config.py      #   lecture de l'environnement
-│   └── tests/             #   tests (API, sécurité, synchronisation, migrations, sauvegardes, export/import)
-└── frontend/              # interface statique, sans étape de build
-    ├── index.html, config.js, manifest.webmanifest, sw.js
-    ├── css/               #   base, gallery, layout, print, polish, features
-    ├── js/                #   modules de base + feat-*.js (un fichier par fonctionnalité)
-    ├── vendor/            #   D3, TopoJSON, KaTeX, contours du monde (aucun CDN)
-    └── icons/
-```
+Tout tourne chez vous : un seul conteneur Docker, une base SQLite, aucun service extérieur obligatoire. Vos données restent dans un seul dossier, `data/`.
 
-## Démarrage
+> Projet personnel, partagé tel quel : il n’est pas maintenu activement.
+
+---
+
+## Sommaire
+
+- [Installation](#installation)
+- [Premiers pas](#premiers-pas)
+- [Fonctionnalités](#fonctionnalités)
+- [Sauvegarder et déménager ses données](#sauvegarder-et-déménager-ses-données)
+- [Réglages du serveur](#réglages-du-serveur)
+- [Accès depuis l’extérieur (HTTPS)](#accès-depuis-lextérieur-https)
+- [Sécurité : ce qu’il faut savoir](#sécurité--ce-quil-faut-savoir)
+- [Pour les développeurs](#pour-les-développeurs)
+- [Licence et sources](#licence-et-sources)
+
+---
+
+## Installation
+
+Il faut Docker et Docker Compose.
 
 ```bash
-cp .env.example .env        # puis éditer : NUMMUS_PASSWORD, et NUMMUS_UID/GID (résultats de `id -u` / `id -g`)
+git clone https://github.com/loxuskingstar/Nummus.git
+cd Nummus
+cp .env.example .env
+```
+
+Ouvrez `.env` et renseignez au minimum :
+
+- `NUMMUS_PASSWORD` : le mot de passe d’accès. Laissé vide, il n’y a pas d’authentification, ce qui est à réserver à un réseau de confiance.
+- `NUMMUS_UID` et `NUMMUS_GID` : votre utilisateur, donnés par `id -u` et `id -g`, pour que les fichiers de `data/` vous appartiennent.
+
+Puis lancez :
+
+```bash
 docker compose up -d --build
 ```
 
-L'application est disponible sur <http://localhost:8080> (port réglable avec `NUMMUS_PORT`).
-Le dossier `./data` doit appartenir à l'utilisateur indiqué par `NUMMUS_UID`/`NUMMUS_GID` (sinon : `sudo chown -R 1000:1000 data`).
+Nummus est disponible sur <http://localhost:8080>. L’identifiant par défaut est `nummus`.
 
-| Variable | Rôle |
-|---|---|
-| `NUMMUS_AUTH_MODE` / `NUMMUS_SESSION_DAYS` | `session` (défaut) : page `/login` et cookie signé valable 30 jours, donc plus de mot de passe à chaque actualisation ; `basic` : fenêtre native. L'en-tête Basic reste accepté pour les scripts (curl). Changer le mot de passe déconnecte toutes les sessions. |
-| `NUMMUS_PASSWORD` | Active l'authentification (HTTP Basic ou session) (identifiant : `NUMMUS_USER`, défaut `nummus`). Vide = pas d'authentification : à réserver à un réseau de confiance. |
-| `NUMISTA_API_KEY` | Clé Numista conservée côté serveur ; active le pré-remplissage des fiches. |
-| `NUMMUS_PORT` | Port publié sur l'hôte (défaut 8080). |
-| `NUMMUS_BACKUP_EVERY_HOURS` / `NUMMUS_BACKUP_KEEP` | Sauvegarde automatique toutes les N heures **si la base a changé** (0 = désactivée) ; nombre de copies conservées. |
+Si le conteneur ne peut pas écrire dans `data/`, donnez-lui le dossier : `sudo chown -R 1000:1000 data`, avec vos propres UID et GID.
 
-| `NUMMUS_WEBDAV_URL` / `_USER` / `_PASSWORD` / `_EVERY_HOURS` | Copie JSON de chaque profil vers un WebDAV, **faite par le serveur** si la base a changé. Aucun mot de passe dans le navigateur. |
-| `NUMMUS_WEBDAV_KEEP_WEEKS` | Garde en plus N copies hebdomadaires tournantes sur le WebDAV (défaut 0). |
-| `NUMMUS_TRUST_PROXY` | Nombre de proxys inverses devant le serveur (en général `1`) : la limite de 10 mots de passe erronés en 5 minutes (réponse 429) utilise alors `X-Forwarded-For`, lu à partir de la droite. |
+### Mettre à jour
 
-Autres réglages (facultatifs, voir `backend/app/config.py`) : `NUMMUS_PRICES_URL`, `NUMMUS_FX_URL`, `NUMMUS_PRICES_TTL`, `NUMMUS_MAX_IMAGE_MB`, `NUMMUS_MAX_BODY_MB` (taille maximale d’une requête, 64 Mo par défaut), `NUMMUS_MAX_ITEM_KB` (taille maximale d’une fiche hors photos, 2 Mo par défaut).
+```bash
+git pull
+docker compose up -d --build
+```
 
-## Sécurité : ce qui est (et n'est pas) protégé
+Si la structure de la base a changé, elle est mise à jour au démarrage, après une copie de sécurité automatique dans `data/backups/`.
 
-- Le **mode vitrine** est un confort d'affichage, **pas une sécurité** : le masquage des prix et champs privés est fait dans le navigateur, l'API renvoie tout à qui est authentifié. Pour exposer une collection, utilisez l'authentification Basic et un accès réseau restreint.
-- Les sessions sont signées avec une clé aléatoire gardée dans `data/session.key` ; supprimer ce fichier et redémarrer déconnecte tout le monde.
-- Une `Content-Security-Policy` limite l’interface à ses propres scripts et styles.
-- En-têtes `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, compression gzip ; images servies en `Content-Security-Policy: sandbox` ; seuls JPEG, PNG, WebP, GIF, AVIF et PDF sont acceptés en téléversement.
-- Les mots de passe WebDAV et clés Numista ne sont plus inclus dans les exports JSON ; en mode serveur ils restent côté serveur.
-- **Chiffrement** : Réglages > Chiffrement exporte en AES-256-GCM (clé dérivée par PBKDF2). Le mot de passe n'est jamais stocké ni récupérable. La base locale du navigateur n'est pas chiffrée.
-- **Sauvegardes** : les copies manuelles (`manuel-…`) ne sont jamais effacées par la rotation. Elles restent sur le même disque : copiez périodiquement `data/backups` ailleurs (cron + `rsync` ou `rclone`), ou activez WebDAV.
+### Sans serveur
 
-## Migrer ou sauvegarder ses données
+L’interface peut aussi fonctionner seule, entièrement dans le navigateur (IndexedDB). Remplacez le contenu de `frontend/config.js` par `window.NUMMUS_CONFIG={storage:'indexeddb'};`, puis servez le dossier `frontend/` avec n’importe quel serveur statique.
 
-Trois niveaux, du plus simple au plus portable :
+---
 
-1. **Copier le dossier `data/`** (serveur arrêté, ou après `backup`) vers le nouveau serveur, même arborescence, puis `docker compose up -d`.
-   Au démarrage, la base est mise à jour toute seule si le schéma a évolué ; une copie `pre-migration-…` est alors écrite dans `data/backups/`.
-   Une base **plus récente** que l'application est refusée (pas de retour en arrière silencieux).
-2. **Sauvegarde cohérente à chaud** :
-   ```bash
-   docker compose exec nummus python -m app.cli backup      # écrit dans data/backups/
-   docker compose exec nummus python -m app.cli info        # version du schéma, volumétrie
-   ```
-   Depuis l'interface : *Réglages → Stockage et migration → Créer une sauvegarde maintenant*.
-3. **Export texte indépendant de SQLite** (changer de version majeure, voire de moteur de base) :
-   ```bash
-   docker compose exec nummus python -m app.cli dump /data/export.json
-   # sur le nouveau serveur :
-   docker compose exec nummus python -m app.cli load /data/export.json            # fusionne
-   docker compose exec nummus python -m app.cli load /data/export.json --replace  # remplace les profils concernés
-   ```
-   L'export JSON de l'interface (*Réglages → Exporter*) est le même format côté profil, et s'importe aussi depuis le mode « navigateur seul ».
+## Premiers pas
 
-Pour restaurer une sauvegarde : arrêter le conteneur, remplacer `data/db/nummus.sqlite3` par le fichier voulu de `data/backups/`, relancer.
+1. **Ajouter une pièce** : bouton *Ajouter*. Seuls la dénomination et le pays sont vraiment utiles au départ ; le reste se complète plus tard.
+2. **Importer une collection existante** : *Constituer › Saisie et import* accepte un fichier CSV ou Excel, ou un simple collage depuis un tableur. Vous choisissez quelle colonne va dans quel champ.
+3. **Compléter avec Numista** (facultatif) : avec une clé `NUMISTA_API_KEY`, une recherche pré-remplit souverain, atelier, légendes, graveurs et série.
+4. **Explorer** : ouvrez une fiche, puis *Histoire* pour sa page « récit ». Ou passez par *Explorer* pour l’atlas, la frise ou les ateliers.
 
-> Le journal d'opérations (« Remonter le temps ») et les mouvements de rangement font partie de la base et des exports.
+L’application s’installe sur téléphone ou ordinateur comme une application, et fonctionne hors ligne. L’installation demande HTTPS, voir plus bas.
+
+---
 
 ## Fonctionnalités
 
-Les modules s'activent ou se désactivent dans *Réglages → Modules* ; les données restent conservées.
+Chaque module s’active ou se désactive dans *Réglages › Modules* ; désactiver un module ne supprime aucune donnée.
 
-| Module | Contenu |
-|---|---|
-| **Favoris** | Cœur sur les fiches et les cartes, vue dédiée, recherche `is:favori`. |
-| **Wishlist (carnet d'acquisition)** | Priorité, avancement (à rechercher / repérée / en négociation / achetée), prix maximal, état minimal, budget prévisionnel et marge, prix observés saisis à la main, alerte quand une entrée ajoutée ressemble à un souhait (toujours validée par vous). |
-| **Séries** | Séries à cases (millésimes d'un type, liste libre) avec cases manquantes grisées, « variante à identifier » distincte de « manquante », objectifs et échéances, doublons présentés sans jugement, associations suggérées à valider ; séries ouvertes définies par une règle de recherche. |
-| **Plans de rangement** | Classeurs, plateaux, boîtes, tiroirs, capsules ; emplacements numérotés libres/occupés ; recherche pièce → emplacement et emplacement → pièce ; déplacements avec historique ; organisation proposée (par pays, année, type…) à valider avant application ; plan imprimable. |
-| **Remonter le temps** | La collection à une date donnée, acquisitions et cessions entre deux dates, évolution des estimations enregistrées, progression des séries. |
-| **Journal** | Carnet personnel (découvertes, bourses, rencontres, identifications) lié aux pièces ; ne montre jamais de prix. |
-| **Pièce du jour** | Sur l'accueil, cinq modes (hasard, récente, peu consultée, fiche à compléter, pays peu représenté). |
-| **Expositions** | Salles, textes, légendes ; aperçu ; export en **un fichier HTML autonome** sans prix, valeurs, provenance, emplacement ni notes. |
-| **Ateliers monétaires** | Carte des ateliers déduits du champ « Atelier », filtre par période, positions approximatives signalées, ateliers inconnus à placer à la main. |
-| **Billets** | Album par pays et par série avec recto/verso, taille réelle à l’écran (échelle réglable), personnages et lieux représentés, lecture des numéros de série (radar, échelle, solide…) et origine des billets en euros d’après leur numéro. |
-| **Pistes et diversité** | Écarts de poids/diamètre, métal ou variété divergents entre vos propres fiches, comparaison visuelle de deux exemplaires ; indicateurs de diversité et objectifs, tous descriptifs. |
+### La collection
 
-### Limites assumées
+- **Fiches complètes** pour les pièces et les billets : photos recto et verso, métal, poids, diamètre, état, atelier, exergue, légendes, références de catalogue, provenance, prix payé et valeur estimée.
+- **Recherche avancée** avec opérateurs (`metal:argent pays:france annee:1900..1950`, `poids:>10`, `-souvenir`), filtres, tris et vues en grille ou en liste.
+- **Wishlist** : priorité, prix maximal, état minimal, budget, et alerte quand une pièce ajoutée ressemble à un souhait.
+- **Séries** : millésimes d’un type ou liste libre, cases manquantes, objectifs et échéances.
+- **Rangement** : classeurs, plateaux, boîtes et capsules. Pour chaque pièce, son emplacement, et pour chaque emplacement, sa pièce. Plans imprimables, étiquettes et QR codes qui renvoient à la fiche.
+- **Recherche éclair** : en bourse, vérifier en deux secondes si une pièce est déjà dans la collection.
+- **Billets** : album par pays et par série, comparaison à taille réelle, personnages et lieux représentés. Lecture des numéros de série : numéros remarquables, et pays d’impression des billets en euros.
+- **Plusieurs collections** (profils), favoris, corbeille gardée 30 jours, et un journal pour noter découvertes, bourses et rencontres.
 
-* **Quantités** : la quantité d'une fiche est un nombre d'exemplaires identiques, pas des exemplaires nommés un à un. Dans un plan de rangement, chaque exemplaire occupe un emplacement.
-* **Passé du journal** : l'historique commence à la première ouverture avec cette version. Les fiches déjà présentes sont « présentes dès le début du journal », jamais datées à l'acquisition. La date d'acquisition d'une fiche reste un champ indépendant.
-* **Pas de données de référence embarquées** : aucune liste « officielle » de séries (2 € commémoratives, etc.), aucun poids de référence, aucune cote. Les pistes comparent vos fiches entre elles et ne prouvent ni authenticité, ni rareté, ni erreur de frappe.
-* **Ateliers** : le répertoire embarqué donne des positions de villes (approximatives, en pointillés) ; les territoires historiques ne sont pas dessinés.
-* **Anecdotes** : la pièce du jour n'affiche une anecdote que si vous l'avez saisie (avec sa source) ; pas de génération automatique.
-* **Prix** : prix payé, valeur estimée, prix observés et valeur du métal sont des champs distincts et ne sont jamais mélangés.
-* **Partage** : l'export d'exposition est un fichier à transmettre ; il n'y a pas de lien public hébergé.
+### L’histoire derrière les pièces
 
-## HTTPS
+- **Page « récit » de chaque pièce** :
+  - le souverain et son époque, avec les événements de son temps ;
+  - le territoire d’alors, sur une carte ;
+  - la légende décodée : latin, grec, abréviations royales, lettres d’atelier ;
+  - ce que valait la pièce : en francs et en euros depuis 1875, en as sous Auguste, en livres tournois au XVIIIᵉ siècle ;
+  - son voyage, de l’atelier à votre collection ;
+  - des repères posés sur la photo, votre propre récit et des extraits de Wikipédia avec leur source.
+- **Atlas historique** :
+  - vos pièces sur la carte politique de leur année, de l’Antiquité à aujourd’hui ;
+  - un défilement d’année en année ;
+  - hors des grands États, les peuples et cultures de l’époque : chasseurs-cueilleurs, chefferies, royaumes d’Afrique, d’Asie et d’Amérique.
+- **Antiquité** :
+  - plus de 110 empereurs, impératrices, rois hellénistiques et souverains byzantins ;
+  - lecture de l’exergue des monnaies du Bas-Empire (PLG, TRP, SMANTB, CONOB…), qui place la pièce sur son atelier ;
+  - les cités grecques et les monnaies gauloises ;
+  - des liens directs vers les catalogues en ligne CRRO, RPC, OCRE et PELLA.
+- **Monnaies royales** :
+  - des Mérovingiens à Louis XVI ;
+  - les légendes royales et les lettres d’atelier ;
+  - le cours légal en livres tournois, avec sa conversion en francs.
+- **Frise, personnages, familles de monnaies, grands trésors, parcours guidés** : « Le monde grec », « Les ateliers de Constantin », « La France des ateliers royaux »…
+- **Ateliers monétaires** : carte des ateliers de votre collection, filtrable par période.
 
-L'installation en application (PWA), le hachage natif du code PIN et la mise hors ligne exigent HTTPS (ou `localhost`). Placer un reverse proxy devant le conteneur, par exemple Caddy :
+Les rapprochements automatiques sont toujours signalés comme tels. Wikipédia n’est interrogée que quand vous le demandez, et seulement avec les mots cherchés.
+
+### Analyser et partager
+
+- **Statistiques**, valeur de la collection, valeur du métal fin, et trophées de collectionneur.
+- **Remonter le temps** : la collection à une date donnée, et les acquisitions et cessions entre deux dates.
+- **Pistes et diversité** : comparer jusqu’à quatre exemplaires avec un zoom synchronisé, et repérer des poids ou diamètres qui s’écartent.
+- **Audit** : fiches incomplètes, valeurs incohérentes, intégrité de la base.
+- **Rapport mensuel** et dossier d’assurance en un clic.
+- **Expositions** :
+  - des salles et des textes, à exporter en une page HTML autonome ou à partager par un lien en lecture seule (révocable) ;
+  - jamais de prix, de provenance ni d’emplacement dans ce qui est partagé.
+- **Mode vitrine** : cache prix et champs privés pour montrer sa collection à l’écran.
+
+### Confort
+
+- **Palette de commandes** (Ctrl+K ou ⌘+K), interface simple ou avancée, thème clair ou sombre.
+- **Hors ligne** : copie locale complète, et les modifications sont envoyées au retour du réseau. Si une fiche a été modifiée sur deux appareils, l’autre version est gardée (*Audit › Versions en conflit*).
+- **Scanner une étiquette** : le QR code d’une étiquette ouvre directement la fiche.
+
+---
+
+## Sauvegarder et déménager ses données
+
+Tout est dans `data/` :
+
+```
+data/
+├── db/nummus.sqlite3   la base (photos comprises)
+├── backups/            les copies de sécurité
+└── logs/               les journaux
+```
+
+**Sauvegardes automatiques**
+
+- **Copies de la base** : par défaut une fois par jour, seulement si la base a changé, et les 7 dernières sont gardées. Chaque copie est vérifiée juste après son écriture.
+- **Copies faites à la main** : *Réglages › Stockage et migration › Créer une sauvegarde maintenant*. Elles ne sont jamais effacées automatiquement.
+- **Copie vers un WebDAV** (Nextcloud…) : facultative, faite par le serveur, voir les réglages plus bas.
+
+> Les sauvegardes sont sur le même disque que la base. Copiez régulièrement `data/backups/` ailleurs (`rsync`, `rclone`), ou activez le WebDAV.
+
+**Restaurer** : *Réglages › Stockage et migration*. L’état actuel est d’abord copié (`pre-restore-…`), donc une restauration se défait.
+
+**Changer de serveur** : arrêtez le conteneur, copiez le dossier `data/` sur le nouveau serveur, puis `docker compose up -d`.
+
+**Exporter en JSON**, un fichier lisible et indépendant de SQLite : *Réglages › Exporter*, ou en ligne de commande :
+
+```bash
+docker compose exec nummus python -m app.cli dump /data/export.json
+docker compose exec nummus python -m app.cli load /data/export.json            # fusionne
+docker compose exec nummus python -m app.cli load /data/export.json --replace  # remplace
+```
+
+**Chiffrer un export** : *Réglages › Chiffrement* produit un fichier chiffré en AES-256-GCM. Le mot de passe n’est stocké nulle part : s’il est perdu, le fichier l’est aussi.
+
+---
+
+## Réglages du serveur
+
+Dans `.env` :
+
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `NUMMUS_PASSWORD` | Mot de passe d’accès. Vide = pas d’authentification. | vide |
+| `NUMMUS_USER` | Identifiant. | `nummus` |
+| `NUMMUS_AUTH_MODE` | `session` : page de connexion, connexion retenue. `basic` : fenêtre du navigateur. | `session` |
+| `NUMMUS_SESSION_DAYS` | Durée d’une session. | 30 |
+| `NUMMUS_PORT` | Port d’accès sur la machine. | 8080 |
+| `NUMISTA_API_KEY` | Clé Numista, gardée côté serveur, pour pré-remplir les fiches. | vide |
+| `NUMMUS_BACKUP_EVERY_HOURS` | Fréquence des sauvegardes automatiques (0 = aucune). | 24 |
+| `NUMMUS_BACKUP_KEEP` | Nombre de sauvegardes automatiques gardées. | 7 |
+| `NUMMUS_WEBDAV_URL`, `_USER`, `_PASSWORD` | Copie périodique de chaque profil vers un WebDAV. | vide |
+| `NUMMUS_WEBDAV_EVERY_HOURS` | Fréquence de la copie WebDAV. | 24 |
+| `NUMMUS_WEBDAV_KEEP_WEEKS` | Copies hebdomadaires gardées en plus sur le WebDAV. | 0 |
+| `NUMMUS_TRUST_PROXY` | Nombre de proxys devant le serveur (en général 1), pour que la limite d’essais de mot de passe vise la bonne adresse. | vide |
+
+Réglages plus rares : `NUMMUS_MAX_IMAGE_MB` (taille d’une photo), `NUMMUS_MAX_BODY_MB` (taille d’un envoi, 64 Mo), `NUMMUS_MAX_ITEM_KB` (taille d’une fiche hors photos, 2 Mo), `NUMMUS_PRICES_URL`, `NUMMUS_FX_URL`, `NUMMUS_PRICES_TTL`. Voir `backend/app/config.py`.
+
+---
+
+## Accès depuis l’extérieur (HTTPS)
+
+L’installation comme application, le mode hors ligne et le scanner d’étiquettes demandent HTTPS. Placez un proxy inverse devant le conteneur, par exemple Caddy :
 
 ```
 nummus.exemple.fr {
-    reverse_proxy nummus:8000
+    reverse_proxy localhost:8080
 }
 ```
 
-(le conteneur Caddy doit être sur le même réseau Docker, ou remplacer `nummus:8000` par `localhost:8080`).
+Avec nginx, relevez la taille des envois (1 Mo par défaut), sinon photos et imports échouent :
 
-Avec nginx, relever la limite des envois (1 Mo par défaut), sinon photos et imports échouent : `client_max_body_size 64m;`.
+```
+client_max_body_size 64m;
+```
 
-## Développement local (sans Docker)
+Dans les deux cas, mettez `NUMMUS_TRUST_PROXY=1`.
+
+---
+
+## Sécurité : ce qu’il faut savoir
+
+- **Le mode vitrine n’est pas une protection** : il masque les prix à l’écran, mais quelqu’un de connecté peut toujours tout lire. Pour montrer votre collection à d’autres, utilisez les liens de partage des expositions.
+- **Tentatives de mot de passe** : 10 erreurs en 5 minutes bloquent temporairement l’adresse. Changer le mot de passe déconnecte toutes les sessions.
+- **Ce qui est refusé** : les envois trop gros. En téléversement, seuls JPEG, PNG, WebP, GIF, AVIF et PDF sont acceptés.
+- **Imports assainis** : un fichier importé ne peut pas faire charger d’image extérieure.
+- **Ce qui reste sur le serveur** : la clé Numista et le mot de passe WebDAV. Ils ne sont jamais envoyés au navigateur ni inclus dans les exports.
+- **Ce qui n’est pas chiffré** : la base du navigateur, en mode hors ligne.
+
+---
+
+## Pour les développeurs
+
+Backend FastAPI et SQLite, interface en JavaScript sans étape de compilation.
 
 ```bash
 cd backend
 pip install -r requirements.txt pytest
 NUMMUS_DATA_DIR=../data NUMMUS_FRONTEND_DIR=../frontend uvicorn app.main:app --reload
-python -m pytest                                  # tests (dossier de données temporaire)
 ```
 
-Pour utiliser le frontend seul, 100 % dans le navigateur (IndexedDB), remplacer `frontend/config.js` par `window.NUMMUS_CONFIG={storage:'indexeddb'};` et servir le dossier avec n'importe quel serveur statique.
+- Tests : `cd backend && pytest`, puis `node --test frontend/tests/*.test.js`.
+- Lint : `npm install && npm run lint`.
+- Documentation de l’API : `/api/docs`.
+- Données historiques :
+  - elles sont dans `frontend/js/data-histoire.js`, `data-antique.js` et `data-royal.js` ;
+  - `node tools/check-histoire.js` vérifie que toutes les pages Wikipédia citées existent ;
+  - les cartes de l’atlas se régénèrent avec `tools/build-frontieres.py` et `tools/build-peuples.py`.
+- Migrations de schéma : ajoutez une entrée à la fin de `MIGRATIONS` dans `backend/app/migrations.py`. Les fiches étant stockées en JSON, ajouter un champ côté interface n’en demande aucune.
 
-## Architecture du frontend
+---
 
-* Les scripts partagent la portée globale (pas de bundler) : l'ordre dans `index.html` est significatif ; les `feat-*.js` se chargent après `actions.js`.
-* `js/store.js` : couche de données — `IdbAdapter` (navigateur), `RestAdapter` (ce backend), `MemoryAdapter` (secours). L'interface ne parle qu'à `Store` et `DataIO`.
-* `js/events.js` : journal d'opérations (instantanés des champs suivis, `stateAt(T)`), base de « Remonter le temps ».
-* Un module se déclare avec `addModule(clé, libellé, icône, description, {view, after_})` et étend `ACT`, `CH`, `SUBMIT`, `EXT.detail` (sections de fiche), `EXT.home` (widgets d'accueil), `EXT.settings`.
-* Les listes propres aux modules (séries, contenants, journal, expositions, ateliers, objectifs) sont stockées avec les préférences du profil : exportées, fusionnées à l'import, sans migration SQL.
-* Le contrat REST est celui de `RestAdapter` ; il est implémenté dans `backend/app/routes.py` et documenté par l'interface Swagger sur `/api/docs`.
-* La recherche avancée (opérateurs, plages…) est évaluée par l'interface ; `GET …/items` n'accepte côté serveur que les filtres simples `type`, `status`, `country`, `q`.
+## Licence et sources
 
-## Migrations de schéma (pour développeurs)
+Nummus est distribué sous licence **GNU GPL v3** : voir [LICENSE](LICENSE).
 
-Ajouter un tuple `(n, "description", SQL ou fonction python(conn))` à la fin de `MIGRATIONS` dans `backend/app/migrations.py` (ne jamais modifier une migration déjà publiée) : il sera appliqué une seule fois, dans une transaction, après une copie de sécurité automatique. Les fiches étant stockées en JSON, ajouter un champ côté interface ne demande aucune migration.
+Données et bibliothèques incluses :
 
-
-## Tests et qualité
-
-- Backend : `cd backend && pytest`.
-- Logique pure du frontend (recherche, utilitaires) : `node --test frontend/tests/*.test.js`.
-- Lint : `npm install && npm run lint` (ESLint, règle `no-undef` avec la liste des globales générée par `npm run globals`) ; formatage `npm run format` (Prettier, à utiliser sur les fichiers que vous modifiez, sans reformatage global).
-- Intégration continue : `.github/workflows/ci.yml` lance pytest, les tests JS, le lint et `docker build`.
-
-## Composants tiers
-
-qrcode-generator 1.4.4 (MIT, `frontend/vendor/qrcode.js`), d3, topojson-client, KaTeX.
-
-Frontières historiques (`frontend/vendor/frontieres/`) : [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria), Seshat Global History Databank, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), simplifiées et découpées par période avec `tools/build-frontieres.py` ; noms français tirés de Wikidata (CC0). Les extraits Wikipédia joints aux fiches restent sous CC BY-SA 4.0, avec leur lien. Pouvoir d’achat : coefficients de l’INSEE et séries de prix et de salaires du comité Fourastié-Sauvy.
-
-
-## Fonctions récentes
-
-- **Histoire** (Explorer › Histoire) : pour chaque fiche, une page « récit » qui réunit le souverain et l’époque, des événements de contexte, le territoire d’alors, la légende décodée (latin, abréviations royales, lettres d’atelier), ce que valait la pièce (France depuis 1875, quelques repères romains), sa famille de monnaies et ses unions monétaires, son voyage sur une carte, des repères posés sur la photo, votre propre récit et des extraits de Wikipédia joints avec leur source. Onglets : frise, personnages (souverains, graveurs, figures des billets), familles, parcours guidés, grands trésors et décodeur. Les rapprochements automatiques sont signalés comme tels. Wikipédia n’est interrogée que sur demande, avec les seuls mots cherchés. Les données de référence sont dans `frontend/js/data-histoire.js`, `data-antique.js` et `data-royal.js` ; `node tools/check-histoire.js` vérifie que toutes les pages Wikipédia citées existent.
-- **Antiquité et monnaies royales** : plus de 110 empereurs, impératrices, rois hellénistiques, souverains byzantins, mérovingiens et capétiens ; légendes grecques (en lettres grecques ou translittérées) ; lecture de l’exergue des monnaies du Bas-Empire (champ « Exergue » : PLG, TRP, SMANTB, CONOB…) qui place la pièce sur son atelier ; cités grecques (Athènes, Corinthe, Syracuse, Massalia…) et monnaies gauloises ; valeur dans le système d’Auguste (en as et en journées de solde) et cours légal en livres tournois de 1726 à 1793 avec sa conversion en francs ; liens vers les catalogues en ligne CRRO (Crawford), RPC, OCRE (RIC) et PELLA (Price) depuis le champ « Référence de catalogue » ; parcours « Le monde grec », « Les ateliers de Constantin » et « La France des ateliers royaux ».
-- **Sauvegardes** : chaque sauvegarde serveur est vérifiée après écriture (`PRAGMA quick_check`) ; l’export JSON et la restauration conservent récits, voyages, repères sur les photos et sources (tests `backend/tests/test_security.py` et `frontend/tests/backup.test.js`). À l’import, les fiches sont assainies : identifiants sûrs, miniatures embarquées seulement, structures bornées.
-- **Atlas historique** (Explorer › Atlas historique) : vos pièces sur la carte politique de leur année, de l’Antiquité à 2024, avec défilement d’année en année. Une pièce est placée à son atelier, sinon au centre de son pays actuel (indiqué comme approximatif).
-- **Connexion par session** (`NUMMUS_AUTH_MODE=session`), changement de mot de passe et déconnexion dans Réglages (le mot de passe modifié est stocké haché dans `data/auth.json`).
-- **Restauration** d'une sauvegarde depuis Réglages (une copie `pre-restore-…` de l'état courant est faite avant) et contrôle d'intégrité de la base.
-- **Liens de partage** en lecture seule pour les expositions (`/s/<jeton>`, révocables, avec expiration facultative).
-- **Historique par fiche** (depuis le journal d'opérations), **audit de la collection**, **rapport mensuel**, dossier d'assurance en un clic.
-- **Saisie et import** : tableau avec collage depuis un tableur, photos, import CSV/TSV/Excel (.xlsx) avec correspondance des colonnes, alerte de doublon.
-- **Palette de commandes** (Ctrl/⌘+K) et **interface simple / avancée**.
-- **Mode hors ligne** (mode serveur) : miroir local complet et file d'attente des écritures rejouée au retour du réseau. Si une fiche a été modifiée sur deux appareils, la dernière écriture s'applique et l'autre version est gardée : *Audit → Versions en conflit*.
-- **Navigation** : le bouton Précédent du navigateur revient à la vue d'avant et ferme les fenêtres ; un brouillon de fiche non enregistré est proposé à la réouverture (texte seulement).
-- **Scanner une étiquette** (recherche rapide ou palette) : lit le QR d'une étiquette avec l'appareil photo, si le navigateur sait lire les QR codes ; HTTPS requis. Sinon, l'appareil photo du téléphone ouvre la même fiche.
-- **Numista** : complète aussi souverain, graveurs, série, atelier, légendes, commentaire (avec sa source) et propose de choisir le millésime.
+- **Frontières des États** : [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria), Seshat Global History Databank, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Elles ont été simplifiées, et les noms français viennent de Wikidata (CC0).
+- **Peuples et cultures** : [historical-basemaps](https://github.com/aourednik/historical-basemaps), André Ourednik, [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html). Les contours ont été simplifiés, les noms génériques traduits en français, et seules les cartes de −4000 à 1900 sont reprises.
+- **Extraits de Wikipédia** joints aux fiches : CC BY-SA 4.0, avec leur lien.
+- **Pouvoir d’achat** : coefficients de l’INSEE, séries de prix et de salaires de Jean Fourastié et d’Alfred Sauvy.
+- **Bibliothèques** : d3 (ISC), topojson-client (ISC), KaTeX (MIT), qrcode-generator (MIT).

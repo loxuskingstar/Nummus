@@ -220,7 +220,7 @@
 
 /* ---------- histoire et atlas historique ---------- */
 .base{fill:var(--map-empty);stroke:none}
-.emp{stroke:var(--map-line);stroke-width:.7;vector-effect:non-scaling-stroke;fill-opacity:.78;cursor:pointer}.emp:hover{fill-opacity:1}.emp.has{stroke:var(--accent);stroke-width:1.4}.emp.sel{stroke:var(--text);stroke-width:2;fill-opacity:1}
+.emp{stroke:var(--map-line);stroke-width:.7;vector-effect:non-scaling-stroke;fill-opacity:.78;cursor:pointer}.emp:hover{fill-opacity:1}.emp.has{stroke:var(--accent);stroke-width:1.4}.emp.sel{stroke:var(--text);stroke-width:2;fill-opacity:1}.emp.peu{fill-opacity:.36;stroke-dasharray:3 3}.emp.peu:hover{fill-opacity:.6}.emp.peu.sel{fill-opacity:.7}
 .trip{fill:none;stroke:var(--accent);stroke-width:2.2;vector-effect:non-scaling-stroke;pointer-events:none}.trip.unc{stroke-dasharray:6 5;opacity:.8}
 .tlab{font-size:12px;fill:var(--text);paint-order:stroke;stroke:var(--surface-solid);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .empbar{margin-bottom:16px}.empbar input[type=range]{width:100%;margin:12px 0 4px}.empy input{width:92px}.empbar output{font-family:var(--serif);font-size:20px;min-width:120px;text-align:center}.empdot{width:12px;height:12px;border-radius:4px;display:block}
