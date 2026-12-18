@@ -95,10 +95,15 @@ Chaque module s’active ou se désactive dans *Réglages › Modules* ; désact
 - **Page « récit » de chaque pièce** :
   - le souverain et son époque, avec les événements de son temps ;
   - le territoire d’alors, sur une carte ;
-  - la légende décodée : latin, grec, abréviations royales, lettres d’atelier ;
+  - la légende décodée : latin, grec, arabe, caractères chinois, abréviations royales, lettres d’atelier ;
   - ce que valait la pièce : en francs et en euros depuis 1875, en as sous Auguste, en livres tournois au XVIIIᵉ siècle ;
   - son voyage, de l’atelier à votre collection ;
-  - des repères posés sur la photo, votre propre récit et des extraits de Wikipédia avec leur source.
+  - votre propre récit et des extraits de Wikipédia avec leur source.
+- **Lecture de l’objet** :
+  - une légende illustrée de chaque face : des numéros posés sur la photo, colorés selon ce qu’ils désignent (effigie, légende, date, atelier, symbole, élément de sécurité d’un billet…) ;
+  - chaque numéro est expliqué à côté, et survoler l’un ou l’autre éclaire l’endroit sur la photo ;
+  - ce que la fiche sait déjà (légende décodée, atelier, date, souverain) est proposé en un geste ;
+  - la planche s’exporte en image, prête à partager.
 - **Atlas historique** :
   - vos pièces sur la carte politique de leur année, de l’Antiquité à aujourd’hui ;
   - un défilement d’année en année ;
@@ -106,13 +111,23 @@ Chaque module s’active ou se désactive dans *Réglages › Modules* ; désact
 - **Antiquité** :
   - plus de 110 empereurs, impératrices, rois hellénistiques et souverains byzantins ;
   - lecture de l’exergue des monnaies du Bas-Empire (PLG, TRP, SMANTB, CONOB…), qui place la pièce sur son atelier ;
-  - les cités grecques et les monnaies gauloises ;
+  - datation par la titulature : « TR P XX » de Trajan donne 115-116 ;
+  - les figures des revers (Providentia, Annona, Securitas…), leurs attributs et ce qu’elles expriment ;
+  - les cités grecques, les peuples gaulois et les ateliers provinciaux (Nîmes, Lyon, Alexandrie) ;
   - des liens directs vers les catalogues en ligne CRRO, RPC, OCRE et PELLA.
 - **Monnaies royales** :
   - des Mérovingiens à Louis XVI ;
   - les légendes royales et les lettres d’atelier ;
   - le cours légal en livres tournois, avec sa conversion en francs.
-- **Frise, personnages, familles de monnaies, grands trésors, parcours guidés** : « Le monde grec », « Les ateliers de Constantin », « La France des ateliers royaux »…
+- **Asie** :
+  - lecture des sapèques chinoises, japonaises et coréennes, dans les deux sens de lecture : 乾隆通寶 donne l’ère Qianlong (1736-1795) ;
+  - empereurs Ming et Qing, ères japonaises (« Meiji 10 », « 昭和五十年 », même écrit de droite à gauche) et calendrier de la république de Chine.
+- **Monde de l’islam** :
+  - califes, sultans ottomans, empereurs moghols et shahs de Perse ;
+  - formules arabes des monnaies décodées ;
+  - conversion exacte des années de l’Hégire, et datation des monnaies ottomanes par l’année d’avènement et l’année de règne (« 1223/25 »).
+- **Amériques espagnoles** : réaux de huit, ateliers de Mexico, Potosí, Lima, Bogotá et leurs marques (Mo, PTS, LIMAE, NR…), pesos des indépendances.
+- **Frise, personnages, familles de monnaies, grands trésors, parcours guidés** : « Le monde grec », « Deux mille ans de sapèques », « Le monde de l’islam en monnaies », « Le real de huit, première monnaie mondiale »…
 - **Ateliers monétaires** : carte des ateliers de votre collection, filtrable par période.
 
 Les rapprochements automatiques sont toujours signalés comme tels. Wikipédia n’est interrogée que quand vous le demandez, et seulement avec les mots cherchés.
@@ -154,7 +169,7 @@ data/
 - **Copies faites à la main** : *Réglages › Stockage et migration › Créer une sauvegarde maintenant*. Elles ne sont jamais effacées automatiquement.
 - **Copie vers un WebDAV** (Nextcloud…) : facultative, faite par le serveur, voir les réglages plus bas.
 
-> Les sauvegardes sont sur le même disque que la base. Copiez régulièrement `data/backups/` ailleurs (`rsync`, `rclone`), ou activez le WebDAV.
+> Les sauvegardes sont sur le même disque que la base. Copiez régulièrement `data/backups/` ailleurs (`rsync`, `rclone`), ou activez le WebDAV. *Réglages › Stockage et migration* vous prévient tant qu’aucune copie n’existe hors du serveur.
 
 **Restaurer** : *Réglages › Stockage et migration*. L’état actuel est d’abord copié (`pre-restore-…`), donc une restauration se défait.
 
@@ -242,8 +257,22 @@ NUMMUS_DATA_DIR=../data NUMMUS_FRONTEND_DIR=../frontend uvicorn app.main:app --r
 - Données historiques :
   - elles sont dans `frontend/js/data-histoire.js`, `data-antique.js` et `data-royal.js` ;
   - `node tools/check-histoire.js` vérifie que toutes les pages Wikipédia citées existent ;
-  - les cartes de l’atlas se régénèrent avec `tools/build-frontieres.py` et `tools/build-peuples.py`.
+  - les cartes de l’atlas se régénèrent avec `tools/build-frontieres.py` et `tools/build-peuples.py` (voir ci-dessous).
 - Migrations de schéma : ajoutez une entrée à la fin de `MIGRATIONS` dans `backend/app/migrations.py`. Les fiches étant stockées en JSON, ajouter un champ côté interface n’en demande aucune.
+
+### Mettre à jour les cartes de l’atlas
+
+Les deux sources évoluent : on peut régénérer les cartes embarquées quand elles publient une nouvelle version. Il faut Python 3 et [mapshaper](https://github.com/mbloch/mapshaper) (`npm install -g mapshaper`).
+
+```bash
+# États (Cliopatria) : télécharger et dézipper cliopatria.geojson depuis le dépôt Cliopatria
+python tools/build-frontieres.py chemin/vers/cliopatria.geojson mapshaper dossier-de-travail
+
+# Peuples et cultures (historical-basemaps) : récupérer le dossier geojson/ du dépôt
+python tools/build-peuples.py chemin/vers/historical-basemaps/geojson mapshaper dossier-de-travail
+```
+
+Les fichiers sont écrits dans `frontend/vendor/frontieres/` et `frontend/vendor/peuples/`. Pensez ensuite à changer la version du cache dans `frontend/sw.js` (`const V=…`), pour que les navigateurs rechargent les cartes.
 
 ---
 

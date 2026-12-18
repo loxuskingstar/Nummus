@@ -125,6 +125,7 @@ function calcCal(){
  $('#jp_r').textContent=r;
  const hv=$('#hj_y').value.trim(),mode=$('#hj_m').value;let hr='—';
  if(hv){const H=+hv;if(!(H>0))hr='Année invalide';else if(mode==='solar')hr=`${H+621}–${H+622} (de Norouz, 21 mars ${H+621}, à mars ${H+622})`;
+  else if(typeof hijriStart==='function')hr=`commence le ${dateTxt(hijriStart(H))} (calendrier arithmétique, à un ou deux jours près)`;
   else{const simple=H-H/33+622,start=621.5643+0.970229*H,y0=Math.floor(start),y1=Math.floor(start+0.970229);hr=`${y0===y1?y0:y0+'–'+y1} — l’année commence vers ${MONTHS[Math.min(11,Math.floor((start-y0)*12))]} ${y0} (formule simple : ${simple.toFixed(1).replace('.',',')})`}}
  $('#hj_r').textContent=hr;
  const bv=$('#bu_y').value.trim();$('#bu_r').textContent=bv?(+bv>543?`${+bv-543}`:'Année invalide'):'—';

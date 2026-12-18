@@ -12,7 +12,7 @@ EXT.settings.push(()=>{
  <dt>Journal d’opérations</dt><dd>${state.events.length} événement${state.events.length>1?'s':''}${t0?`, depuis le ${esc(dateFR(t0))}`:''}</dd>
  <dt>Séries · contenants · expositions</dt><dd>${state.series.length} · ${state.containers.length} · ${state.expos.length}</dd>
  ${rest?'<dt>Serveur</dt><dd id="srvinfo" class="muted">chargement…</dd><dt>Sauvegardes</dt><dd id="srvbk" class="muted">chargement…</dd>':''}</dl>
- ${rest?`<div class="actions"><button class="btn" data-act="srvBackup">${ic('download',16)} Créer une sauvegarde maintenant</button><button class="btn" data-act="srvCheck">${ic('check',16)} Vérifier la base</button></div><div id="srvbklist"></div>`:''}</section>
+ ${rest?`<div class="actions"><button class="btn" data-act="srvBackup">${ic('download',16)} Créer une sauvegarde maintenant</button><button class="btn" data-act="srvCheck">${ic('check',16)} Vérifier la base</button></div><div id="srvbklist"></div><div id="offsite"></div>`:''}</section>
  ${rest?`<section class="panel glass" id="acct" hidden><h2>Compte et accès</h2><p class="muted" id="acctinfo"></p>
  <form data-submit="pwdChange" class="grid2" autocomplete="off"><label>Mot de passe actuel<input type="password" name="current" autocomplete="current-password" required></label>
  <label>Nouveau mot de passe (8 caractères minimum)<input type="password" name="new" autocomplete="new-password" minlength="8" required></label>
@@ -28,9 +28,20 @@ EXT.after.settings=async()=>{
   $('#srvinfo').textContent=`Nummus ${i.app} · base v${i.schema}${i.schema!==i.schema_latest?` (v${i.schema_latest} disponible)`:''} · ${i.counts.items} fiches, ${i.counts.images} images, ${i.counts.events} événements`;
   const w=i.webdav,dv=$('#davsrv');if(dv)dv.textContent=w&&w.enabled?`actif${w.last?', dernier envoi '+new Date(w.last*1000).toLocaleString('fr-FR'):', aucun envoi pour l’instant'}${w.error?' (erreur : '+w.error+')':''}`:'non configuré';
   $('#srvbklist').innerHTML=b.length?`<div class="mlist" style="margin-top:10px">${b.slice(0,12).map(x=>`<div class="mrow"><span>${esc(x.name)}</span><span class="muted small">${new Date(x.modified*1000).toLocaleString('fr-FR')} · ${Math.max(1,Math.round(x.bytes/1024))} Ko</span><b><a class="link" href="${base}/backups/${encodeURIComponent(x.name)}">Télécharger</a> · <button class="link" data-act="srvRestore" data-name="${esc(x.name)}">Restaurer</button></b></div>`).join('')}</div>`:'';
+  offsiteNote(w,b,base);
   $('#srvbk').innerHTML=b.length?`${b.length} fichier${b.length>1?'s':''} · dernier : <a class="link" href="${base}/backups/${encodeURIComponent(b[0].name)}">${esc(b[0].name)}</a>`:'aucune pour l’instant';
  }catch(e){const a=$('#srvinfo');if(a)a.textContent='indisponible'}
 };
+/* copie hors du serveur : WebDAV, ou sauvegarde téléchargée sur cet appareil (date retenue localement) */
+const OFFSITE_KEY='nummus.offsite';
+function offsiteNote(w,b,base){
+ const el=$('#offsite');if(!el)return;let last=0;try{last=+localStorage.getItem(OFFSITE_KEY)||0}catch(e){}
+ const days=last?Math.floor((Date.now()-last)/864e5):null,dl=b.length?`<a class="btn sm" href="${base}/backups/${encodeURIComponent(b[0].name)}" data-offsite="1">${ic('download',14)} Télécharger la dernière sauvegarde</a>`:'';
+ if(w&&w.enabled&&!w.error){el.innerHTML=`<p class="notice" style="margin-top:12px">${ic('check',15)} Copie hors du serveur : WebDAV actif${w.last?`, dernier envoi le ${esc(new Date(w.last*1000).toLocaleString('fr-FR'))}`:' (premier envoi à la prochaine modification)'}.</p>`;return}
+ el.innerHTML=`<div class="notice warn" style="margin-top:12px;display:block"><p><b>${w&&w.error?'La copie WebDAV échoue':'Aucune copie hors du serveur'}</b>${w&&w.error?` : ${esc(w.error)}`:''}</p>
+ <p class="small">Les sauvegardes sont sur le même disque que la base : une panne les emporterait ensemble. ${days===null?'Aucune sauvegarde n’a été téléchargée depuis cet appareil.':`Dernière sauvegarde téléchargée sur cet appareil : il y a ${pl(days,'jour','jours')}.`} Activez le WebDAV (<code>NUMMUS_WEBDAV_URL</code>), copiez <code>data/backups</code> ailleurs (rsync, rclone), ou téléchargez régulièrement une sauvegarde.</p>${dl?`<p style="margin-top:8px">${dl}</p>`:''}</div>`;
+}
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('#storinfo a[href*="/backups/"]');if(a)try{localStorage.setItem(OFFSITE_KEY,String(Date.now()))}catch(x){}});
 EXT.after.settings2=async()=>{
  const base=(CONFIG.api&&CONFIG.api.baseUrl)||'/api',a=$('#acct');if(!a)return;
  try{const st=await (await fetch(base+'/auth/status')).json();a.hidden=!st.enabled;$('#acctinfo').textContent=`Connecté en tant que « ${st.user} » (mode ${st.mode==='session'?'session par cookie':'HTTP Basic'}).`;if(st.mode!=='session')$('#logoutbtn').hidden=true}catch(e){}

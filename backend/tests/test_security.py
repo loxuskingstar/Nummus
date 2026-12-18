@@ -209,7 +209,7 @@ def test_backup_keeps_history_fields(tmp_path):
     m = load_app(tmp_path)
     it = {"id": "r1", "denomination": "Louis d’or", "year": 1690, "story": "Trouvée **au grenier**",
           "journey": [{"id": "j1", "k": "mint", "p": "Paris", "lat": 48.857, "lon": 2.352, "y": 1690, "sure": True, "n": ""}],
-          "pins": [{"id": "p1", "m": "im1", "x": 30, "y": 40, "t": "Lettre A"}],
+          "pins": [{"id": "p1", "m": "im1", "x": 30, "y": 40, "t": "Lettre A"}, {"id": "p2", "m": "im1", "x": 50, "y": 50, "c": "portrait", "h": "Portrait", "t": "Tête laurée"}],
           "sources": [{"id": "s1", "title": "Louis XIV", "text": "Roi de France", "d": 1}], "legend": "LVD XIIII D G FR ET NAV REX",
           "exergue": "", "findspot": "Champ près de Rouen"}
     with TestClient(m["main"].app) as c:

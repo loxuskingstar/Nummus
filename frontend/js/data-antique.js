@@ -140,6 +140,7 @@ H_EVENTS.push(...`-490|-479|300,792|g|Guerres médiques : Marathon, Salamine, Pl
 
 /* légendes grecques (en lettres grecques ou translittérées) et latines complémentaires ; domaine G = grec, toujours essayé */
 H_LEGENDS.push(
+ ['GER','Germanicus','vainqueur des Germains','R'],['OPTIM(O|VS|I)','Optimus','« le meilleur » : surnom donné à Trajan par le Sénat','R'],['NER','Nerva','nom repris de Nerva, père adoptif de Trajan','R'],
  ['ΒΑΣΙΛΕΩΣ|BASILE[OΩW]S','Basileôs','« du roi » : monnaie royale hellénistique','G'],['ΑΛΕΞΑΝΔΡΟΥ|ALEXANDRO[VY]','Alexandrou','« d’Alexandre », souvent posthume','G'],['ΦΙΛΙΠΠΟΥ|(PH|F)ILIPPO[VY]','Philippou','« de Philippe »','G'],
  ['ΛΥΣΙΜΑΧΟΥ|LYSIMACHO[VY]','Lysimachou','« de Lysimaque »','G'],['ΠΤΟΛΕΜΑΙΟΥ|PTOLEMAIO[VY]','Ptolemaiou','« de Ptolémée »','G'],['ΣΕΛΕΥΚΟΥ','Seleukou','« de Séleucos »','G'],['ΑΝΤΙΟΧΟΥ','Antiochou','« d’Antiochos »','G'],
  ['ΑΘΕ|ATHE','Athe(naiôn)','« des Athéniens »','G'],['ΣΥΡΑΚΟΣΙΩΝ|ΣΥΡΑΚΟΣΙΟΝ','Syrakosiôn','« des Syracusains »','G'],['ΜΑΣΣΑ(ΛΙΗΤΩΝ)?|ΜΑΣΣΑΛΙΗ','Massaliètôn','« des Marseillais »','G'],['ΤΑΡΑΣ','Taras','Tarente','G'],['ΡΟΔΙΟΝ','Rhodion','« des Rhodiens »','G'],['ΚΟΡ|Ϙ','Kor(inthos)','Corinthe ; le koppa archaïque est son initiale','G'],
@@ -177,6 +178,16 @@ ephese|Éphèse|Éphèse|792|ephes|L’abeille d’Artémis et le cerf ; Éphès
 cyzique|Cyzique|Cyzique|792|cyzic|cyzique|Statères d’électrum au thon, la grande monnaie d’échange de la mer Noire.
 carthage|Carthage|Carthage|788|carthag|punique|Tanit à l’avers, cheval ou palmier au revers ; monnaies d’or, d’électrum et d’argent des guerres puniques.
 tyr|Tyr|Sicle|422|\\btyr\\b|tyre|shekel|Melqart et l’aigle : le shekel de Tyr, monnaie d’argent du temple de Jérusalem.
+arvernes|Arvernes|Arvernes|250|arverne|vercingetori|Peuple du Massif central, rival des Éduens. Ses statères d’or imitent d’abord celui de Philippe II de Macédoine ; quelques-uns portent le nom de Vercingétorix.
+eduens|Éduens|Éduens|250|eduen|aedui|dubnorex|dumnorix|Peuple de Bourgogne, allié de Rome avant la guerre des Gaules. Il frappe surtout de petites pièces d’argent sur l’étalon du quinaire romain.
+parisii|Parisii|Parisii|250|parisii|Peuple de l’île de la Cité et de ses environs. Ses statères d’or au cheval et au « filet » comptent parmi les plus beaux de la Gaule.
+leuques|Leuques|Leuques|250|leuque|Peuple de Lorraine. Ses potins, coulés en alliage de cuivre, portent un sanglier.
+sequanes|Séquanes|Séquanes|250,756|sequane|Peuple de Franche-Comté. Ses potins « à la grosse tête » circulaient dans tout l’est de la Gaule.
+remes|Rèmes|Rèmes|250|remes|remi|Peuple de la région de Reims, allié de César. Ses bronzes portent souvent trois bustes accolés et la légende REMO.
+osismes|Osismes|Osismes|250|osisme|Peuple de la pointe de la Bretagne. Ses statères de billon aux visages stylisés illustrent l’art armoricain.
+nimes|Nîmes, colonie romaine|As de Nîmes|250|nemaus|col nem|crocodile|Colonie fondée sous Auguste. Son as associe Agrippa et Auguste à l’avers, et un crocodile enchaîné à un palmier au revers, souvenir de la conquête de l’Égypte.
+lyonautel|Lyon, l’autel des Trois Gaules|Sanctuaire fédéral des Trois Gaules|250|autel|rom et avg|L’autel dédié à Rome et à Auguste, au confluent du Rhône et de la Saône, figure au revers des as et des sesterces frappés à Lyon, avec ROM ET AVG.
+alexandrie|Alexandrie, monnayage provincial|Alexandrie|818|alexandri|Sous l’Empire, Alexandrie frappe ses propres tétradrachmes de billon, en grec, datés de l’année du règne : la lettre L suivie d’un nombre en lettres grecques.
 gaule|Peuples gaulois|Monnaie gauloise|250,056,756,276|gaulois|gaul|celt|arverne|parisii|eduen|aedui|osisme|redon|venete|bellovaque|ambien|leuque|sequane|carnute|bituriges|senon|remes|potin|Statères d’or imités du statère de Philippe II de Macédoine, puis types propres à chaque peuple : visages stylisés, chevaux à tête humaine, potins coulés.`
  .split('\n').map(l=>{const p=l.split('|');return{k:p[0],n:p[1],w:p[2],z:p[3].split(','),m:new RegExp(p.slice(4,-1).join('|')),t:p[p.length-1]}});
 
@@ -201,3 +212,37 @@ H_TOURS.push(
   ['Rome','L’atelier de la Ville.',i=>markCity(i)==='Rome'&&lateRoman(i)],['Siscia','Sur la Save, en Pannonie.',i=>markCity(i)==='Siscia'&&lateRoman(i)],['Thessalonique','Grand atelier des Balkans.',i=>markCity(i)==='Thessalonique'&&lateRoman(i)],
   ['Constantinople','La nouvelle capitale, ouverte en 326.',i=>markCity(i)==='Constantinople'&&lateRoman(i)],['Antioche','Le grand atelier de l’Orient.',i=>markCity(i)==='Antioche'&&lateRoman(i)],['Alexandrie','L’Égypte romaine.',i=>markCity(i)==='Alexandrie'&&lateRoman(i)]]}
 );
+
+/* puissance tribunicienne : renouvelée chaque année, elle date les monnaies au numéro près (TR P XX = 20e année).
+   s : la n-ième puissance court de l'année s+n à l'année s+n+1 ; d'après les dates d'avènement et de renouvellement usuelles. */
+const H_TRP={'Auguste':[-24,'vers le 1er juillet'],'Claude':[40,'le 25 janvier'],'Néron':[53,'le 4 décembre'],'Vespasien':[68,'le 1er juillet'],'Titus':[70,'le 1er juillet'],'Domitien':[80,'le 14 septembre'],
+ 'Trajan':[95,'le 10 décembre'],'Hadrien':[115,'le 10 décembre'],'Antonin le Pieux':[136,'le 10 décembre'],'Marc Aurèle':[145,'le 10 décembre'],'Septime Sévère':[191,'le 10 décembre'],'Caracalla':[196,'le 10 décembre']};
+
+/* figures des revers : mot de la légende | nom | attributs | ce qu'elle exprime */
+const H_ICONO=`ABVNDANTIA|Abundantia|corne d’abondance renversée, épis|l’abondance des vivres
+AEQVITAS|Aequitas|balance et corne d’abondance|la justesse des poids et de la monnaie
+AETERNITAS|Aeternitas|globe, phénix ou torches|la pérennité de l’Empire et de la dynastie
+ANNONA|Annona|épis, boisseau (modius), proue de navire|l’approvisionnement de Rome en blé
+CONCORDIA|Concordia|patère et corne d’abondance, ou deux mains jointes|l’entente, entre empereurs ou avec l’armée
+FELICITAS|Felicitas|caducée et corne d’abondance|la prospérité du règne
+FIDES|Fides|enseignes militaires, ou épis et corbeille de fruits|la loyauté, souvent celle des armées
+FORTVNA|Fortuna|gouvernail et corne d’abondance, parfois une roue|la chance de l’empereur ; Fortuna Redux salue son heureux retour
+HILARITAS|Hilaritas|longue palme et corne d’abondance, parfois des enfants|la joie publique, souvent pour une naissance impériale
+INDVLGENTIA|Indulgentia|patère et sceptre|la bienveillance de l’empereur envers une ville ou une province
+IVSTITIA|Iustitia|patère et sceptre, ou balance|la justice
+LAETITIA|Laetitia|couronne et ancre ou gouvernail|la joie
+LIBERALITAS|Liberalitas|tablette à compter et corne d’abondance|les distributions d’argent au peuple
+LIBERTAS|Libertas|bonnet (pileus) et baguette (vindicta)|la liberté des citoyens
+MONETA|Moneta|balance et corne d’abondance ; parfois trois figures pour l’or, l’argent et le bronze|la monnaie elle-même et son bon aloi
+PAX|Pax|rameau d’olivier, sceptre ou caducée|la paix, souvent après une victoire
+PIETAS|Pietas|voilée, patère au-dessus d’un autel|la piété envers les dieux et la famille
+PROVIDENTIA|Providentia|globe et sceptre, ou baguette pointée vers un globe|la prévoyance de l’empereur, qui assure l’avenir
+PVDICITIA|Pudicitia|voilée, la main portée au visage|la pudeur, vertu attendue des impératrices
+SALVS|Salus|serpent nourri dans une patère|la santé de l’empereur ou de l’État
+SECVRITAS|Securitas|assise ou appuyée à une colonne, une main sur la tête|la tranquillité retrouvée
+SPES|Spes|tient une fleur et relève un pan de sa robe|l’espérance, souvent placée dans un héritier
+VICTORIA|Victoria|ailée, couronne et palme|la victoire
+VIRTVS|Virtus|casquée, lance et épée courte (parazonium)|le courage
+GENIO|Genius|torse nu, patère et corne d’abondance|le génie protecteur du peuple romain, de l’empereur ou d’une armée
+SOLI INVICTO|Sol Invictus|couronne radiée, main droite levée, globe ou fouet|le Soleil invaincu, protecteur d’Aurélien et de Constantin jusque vers 320
+ROMA|Roma|casquée, assise sur des armes, une Victoire sur un globe|la ville de Rome divinisée`.split('\n').map(l=>{const[k,n,a,t]=l.split('|');return{re:new RegExp(`(^| )${k}`),n,a,t}});

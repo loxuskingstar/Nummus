@@ -59,20 +59,20 @@ const romanMintOf=i=>lateRoman(i)?romanMint(i.exergue)||romanMint(i.mint):null;
 /* lettre d'atelier -> ville, selon le pays et l'année */
 function markCity(i){
  const rm=romanMintOf(i);if(rm)return rm.city;
- const m=String(i.mint||'').trim().toUpperCase();if(!/^([A-Z]{1,2}|[9&])$/.test(m)||!hasYear(i))return'';
+ const m=String(i.mint||'').trim().toUpperCase();if(!/^([A-Z]{1,5}|[9&])$/.test(m)||!hasYear(i))return'';
  const s=H_MINTMARKS.find(x=>x.z===i.country&&+i.year>=x.a&&+i.year<=x.b&&x.l[m]);if(!s)return'';
  const c=s.l[m];return/ puis |\(|,/.test(c)?c.split(/ puis |\s*\(|,/)[0]:c;
 }
 const offTxt=o=>o==='OB'?'or pur (obryziacum)':o==='PS'?'argent pur (pusulatum)':o==='SM'?'« sacra moneta », monnaie sacrée':o?`officine ${o}`:'';
 const markText=i=>{const rm=romanMintOf(i);if(rm)return`${rm.code} : ${rm.city} (${rm.lat})${rm.off?', '+offTxt(rm.off):''}`;const m=String(i.mint||'').trim().toUpperCase(),s=markCity(i)&&H_MINTMARKS.find(x=>x.z===i.country&&+i.year>=x.a&&+i.year<=x.b&&x.l[m]);return s?`${m} : ${s.l[m]}`:''};
 
-const cityOf=memo(i=>`${i.type}|${kYear(i)}|${i.issuer||''}|${i.mint||''}|${i.denomination||''}|${i.series||''}`,i=>i.type==='note'||(hasYear(i)&&+i.year>70)?null:H_CITIES.find(c=>c.m.test(norm(`${i.issuer||''} ${i.mint||''} ${i.denomination||''} ${i.series||''}`)))||null);
+const cityOf=memo(i=>`${i.type}|${kYear(i)}|${i.issuer||''}|${i.mint||''}|${i.denomination||''}|${i.series||''}`,i=>i.type==='note'||(hasYear(i)&&+i.year>300)?null:H_CITIES.find(c=>c.m.test(norm(`${i.issuer||''} ${i.mint||''} ${i.denomination||''} ${i.series||''}`)))||null);
 /* références de catalogues avec une notice en ligne (CRRO, RPC, OCRE, PELLA) */
 function refsOf(i){const t=String(i.catalog||'');if(!t)return[];const out=[];for(const[re,url,n]of H_REFS){const m=t.match(re);if(m){const u=url(m);if(/^https:\/\/[a-z.]+\//.test(u))out.push({ref:m[0].trim(),u,n})}}return out}
 
 /* ---------- décodeur de légendes ---------- */
 const LEG=H_LEGENDS.map(l=>({re:new RegExp('^(?:'+l[0]+')(?=$| )'),x:l[1],t:l[2],d:l[3]}));
-const legNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\u03F9/g,'Σ').replace(/[’']/g,' ').replace(/[^A-Z0-9&\u0370-\u03FF\u0400-\u04FF\n]+/g,' ').replace(/U/g,'V').replace(/ +/g,' ').trim();
+const legNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\u03F9/g,'Σ').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[إأآٱ]/g,'ا').replace(/ی/g,'ي').replace(/ک/g,'ك').replace(/[’']/g,' ').replace(/[^A-Z0-9&\u0370-\u03FF\u0400-\u04FF\u0600-\u06FF\n]+/g,' ').replace(/U/g,'V').replace(/ +/g,' ').trim();
 /* era : 'R' romaine, 'F' royale, 'A' moderne, '' toutes ; renvoie [{s (texte lu), x, t}] avec les mots non reconnus regroupés */
 function decodeLegend(text,era=''){
  const out=[],ok=l=>!era||l.d==='G'||(era==='R'?l.d==='R':l.d!=='R');let s=legNorm(text).replace(/\n/g,' ');
@@ -92,6 +92,53 @@ function legendOf(i){
 const legEra=i=>isRoman(i)?'R':'F';
 const decodeHTML=l=>`<div class="dec">${l.map(d=>d.t||d.x?`<div><b>${esc(d.s)}</b><span>${d.x?`<i lang="la">${esc(d.x)}</i>${d.t?' : ':''}`:''}${esc(d.t)}</span></div>`:`<div class="no"><b>${esc(d.s)}</b><span class="muted">non reconnu</span></div>`).join('')}</div>`;
 
+/* ---------- sapèques : nom d'ère + tongbao, lues haut, bas, droite, gauche ---------- */
+function cashRead(text){
+ const raw=String(text||''),s=[...raw].map(c=>H_CASH_TRAD[c]||c).join('').replace(/[^\u3400-\u9FFF]/g,'');if(s.length<2)return null;
+ const tries=[[s,0]];if(s.length===4)tries.push([s[0]+s[2]+s[1]+s[3],1]);
+ for(const[t,k]of tries){const e=H_CASH.filter(x=>t.startsWith(x.c)).sort((a,b)=>b.c.length-a.c.length)[0];if(!e)continue;const end=t.slice(e.c.length),ei=H_CASH_END[end];if(end&&!ei&&k===0&&tries.length>1)continue;
+  return{e,end,ei,turned:k===1,rev:H_CASH_REV.filter(([m])=>new RegExp(m).test(norm(raw))).map(x=>x[1])}}
+ return null;
+}
+const CASH_HINT=/tongbao|t ?ung ?pao|yuanbao|zhongbao|sapeque|\bcash\b|tsuho|eiho|\bmon\b|ban ?liang|wu ?zhu/;
+const cashOf=memo(i=>`${i.legend||''}|${i.obverse||''}|${i.denomination||''}|${i.series||''}`,i=>{
+ const r=cashRead(`${i.legend||''} ${i.obverse||''}`);if(r)return{...r.e,r};
+ const t=norm(`${i.denomination||''} ${i.series||''}`);if(!CASH_HINT.test(t))return null;const flat=t.replace(/[^a-z]/g,'');
+ return H_CASH.filter(x=>flat.includes(x.p.replace(/[^a-z]/g,''))).sort((a,b)=>b.p.length-a.p.length)[0]||null;
+});
+function cashHTML(c){
+ if(!c)return'';const r=c.r||{},end=r.end||'',ei=r.ei;
+ return `<div class="dec"><div><b lang="zh">${esc(c.c+end)}</b><span><i>${esc(c.p)}${ei?' '+esc(ei[0]):''}</i> : ${esc(c.t)}${ei?`, puis ${esc(ei[1])}`:''}. ${esc(c.d)}, ${esc(fmtYear(c.a))}${c.b>c.a?'–'+esc(fmtYear(c.b)):''}.</span></div>${(r.rev||[]).map(x=>`<div><b>Revers</b><span>${esc(x)}</span></div>`).join('')}</div>${r.turned?'<p class="muted small">Caractères remis dans l’ordre de lecture : haut, bas, droite, gauche.</p>':''}`;
+}
+/* ---------- titulature impériale : TR P n et COS n ---------- */
+function trpOf(i){
+ const t=legNorm(legendOf(i)),m=t.match(/(^| )TR(IB)? ?P(OT)? ([IVXL]+)(?= |$)/),c=t.match(/(^| )COS ([IVX]+)(?= |$)/),out={};
+ if(c)out.cos=fromRoman(c[2]);
+ if(m){const n=fromRoman(m[4]),r=rulerOf(i),d=r&&H_TRP[r.n];out.n=n;out.raw=m[0].trim();if(d&&n>0){let a=d[0]+n;if(r.n==='Auguste'&&a>=0)a++;let b=a+1;if(b===0)b=1;Object.assign(out,{r,a,b,when:d[1]})}}
+ return out.n||out.cos?out:null;
+}
+function trpHTML(i){
+ const t=trpOf(i);if(!t)return'';
+ return `<div class="dec">${t.n?`<div><b>${esc(t.raw)}</b><span>${t.n}${t.n===1?'re':'e'} puissance tribunicienne${t.r?` de ${esc(t.r.n)}, renouvelée chaque année ${esc(t.when)} : <strong>entre ${esc(fmtYear(t.a))} et ${esc(fmtYear(t.b))}</strong>`:' : renouvelée chaque année, elle date la pièce à l’année près une fois le souverain connu'}</span></div>`:''}${t.cos?`<div><b>COS ${esc(toRoman(t.cos))}</b><span>${t.cos}${t.cos===1?'er':'e'} consulat : la pièce date de ce consulat ou des années suivantes, jusqu’au prochain</span></div>`:''}</div>`;
+}
+/* ---------- figures des revers romains ---------- */
+const iconoOf=i=>(hasYear(i)&&+i.year>500)||!(isRoman(i)||(hasYear(i)&&+i.year<=500))?[]:H_ICONO.filter(x=>x.re.test(legNorm(`${legendOf(i)} ${i.reverse||''}`)));
+const iconoHTML=l=>l.length?`<div class="icono">${l.map(x=>`<div><b>${esc(x.n)}</b><span>${esc(x.t)}</span><small>${esc(x.a)}</small></div>`).join('')}</div>`:'';
+
+/* ---------- calendriers ---------- */
+const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+/* jour julien -> date (calendrier julien avant le 15 octobre 1582, grégorien ensuite) */
+function jdDate(jd){
+ const z=Math.floor(jd+.5);let y,m,d;
+ if(z<2299161){const c=z+32082,D=Math.floor((4*c+3)/1461),e=c-Math.floor(1461*D/4),M=Math.floor((5*e+2)/153);d=e-Math.floor((153*M+2)/5)+1;m=M+3-12*Math.floor(M/10);y=D-4800+Math.floor(M/10)}
+ else{let l=z+68569;const n=Math.floor(4*l/146097);l-=Math.floor((146097*n+3)/4);const k=Math.floor(4000*(l+1)/1461001);l=l-Math.floor(1461*k/4)+31;const j=Math.floor(80*l/2447);d=l-Math.floor(2447*j/80);l=Math.floor(j/11);m=j+2-12*l;y=100*(n-49)+k+l}
+ return{y:y<=0?y-1:y,m,d};
+}
+/* 1er Muharram de l'année h de l'Hégire, calendrier arithmétique (à un ou deux jours près de l'observation de la lune) */
+const hijriStart=h=>jdDate((h-1)*354+Math.floor((3+11*h)/30)+1948439.5);
+const dateTxt=x=>`${x.d===1?'1er':x.d} ${MOIS[x.m-1]} ${fmtYear(x.y)}`;
+const GRK={Α:1,Β:2,Γ:3,Δ:4,Ε:5,Ϛ:6,Ϝ:6,Ζ:7,Η:8,Θ:9,Ι:10,Κ:20,Λ:30,Μ:40,Ν:50,A:1,B:2,E:5,Z:7,H:8,I:10,K:20,M:40,N:50};
+
 /* ---------- dates écrites autrement ---------- */
 function datesHTML(q){
  const s=String(q||'').trim(),out=[];if(!s)return'';
@@ -100,7 +147,13 @@ function datesHTML(q){
  m=s.match(/^l?.?\s*an\s*(\d{1,2}|[ivx]+)\s*de la libert/i);
  if(m){const n=/\d/.test(m[1])?+m[1]:fromRoman(m[1]);if(n>=1&&n<=5)out.push([`L’an ${n} de la liberté`,`14 juillet ${1788+n} au 13 juillet ${1789+n}`])}
  if(/^[ivxlcdm]{2,}$/i.test(s)){const n=fromRoman(s);if(n&&toRoman(n)===s.toUpperCase())out.push(['Chiffres romains',String(n)])}
- if(/^\d{1,4}$/.test(s)){const h=+s;if(h>=1&&h<=1500){const a=Math.floor(h*.970224+621.5774);out.push(['Si c’est une année de l’Hégire (calendrier lunaire)',`commence en ${a}`])}if(h>=1&&h<=1500)out.push(['Si c’est une année solaire persane',`mars ${h+621} à mars ${h+622}`]);if(h>=2400&&h<=2600)out.push(['Si c’est une année bouddhique (Thaïlande)',String(h-543)]);if(h>=1&&h<=2800&&h>700)out.push(['Si c’est une année depuis la fondation de Rome',fmtYear(h<=753?h-754:h-753)])}
+ if(/^\d{1,4}$/.test(s)){const h=+s;if(h>=1&&h<=1500)out.push(['Si c’est une année de l’Hégire (calendrier lunaire)',`commence vers le ${dateTxt(hijriStart(h))}`]);if(h>=1&&h<=1500)out.push(['Si c’est une année solaire persane',`mars ${h+621} à mars ${h+622}`]);if(h>=2400&&h<=2600)out.push(['Si c’est une année bouddhique (Thaïlande)',String(h-543)]);if(h>=1&&h<=2800&&h>700)out.push(['Si c’est une année depuis la fondation de Rome',fmtYear(h<=753?h-754:h-753)])}
+ m=s.match(/^(1[0-3]\d\d)\s*[/\-\s]\s*(\d{1,2})$/);
+ if(m){const a=+m[1],n=+m[2],o=H_ACCESSION.find(x=>x[0]===a);if(o&&n>=1)out.push([`Monnaie ottomane : avènement ${a}, année de règne ${n}`,`${o[1]} ; frappée en ${a+n-1} de l’Hégire, à partir du ${dateTxt(hijriStart(a+n-1))}`])}
+ const sj=s.replace(/年|\s+/g,' ').trim();
+ for(const[k,a,n]of H_ERAS)for(const t of[sj,[...sj].reverse().join('')]){const q=t.match(new RegExp(`^(?:${k})\\s*([0-9]{1,2}|[元一二三四五六七八九十]{1,4})$`,'i'));if(q){const v=kanjiNum(q[1]);if(v>0){out.push([`An ${v} de l’ère ${n}`,String(a+v-1)+(t!==sj?' (lu de droite à gauche)':'')]);break}}}
+ m=s.normalize('NFD').toUpperCase().match(/^L\s*([ΑΒΓΔΕϚϜΖΗΘΙΚΛΜΝABEZHIKMN]{1,3})$/);
+ if(m){const v=[...m[1]].reduce((t,c)=>t+(GRK[c]||0),0);if(v>0)out.push(['Datation d’Alexandrie (L = « année »)',`an ${v} du règne de l’empereur`])}
  return out.length?`<table class="ref">${out.map(o=>`<tr><th>${esc(o[0])}</th><td>${esc(o[1])}</td></tr>`).join('')}</table>`:'<p class="muted small">Date non reconnue.</p>';
 }
 
@@ -182,13 +235,8 @@ function famHTML(i){
  const f=familyOf(i),u=unionsOf(i);if(!f&&!u.length)return'';
  return `${f?`<p><b>${esc(f.f.n)}</b> : ${esc(f.f.t)} ${wikiA(f.f.w)}</p><p class="small muted">Racine : ${esc(f.f.root)}. Branche : ${esc(f.branch)}.</p>`:''}${u.map(x=>`<p style="margin-top:8px"><b>${esc(x.n)}</b> : ${esc(x.t)} ${wikiA(x.w)}</p>`).join('')}`;
 }
-const pinsOf=(i,m)=>(Array.isArray(i.pins)?i.pins:[]).filter(p=>p.m===m);
-function photoHTML(i){
- const im=i.imgs||[],v=vit();if(!im.length)return i.cover?`<figure class="rcph"><img src="${esc(i.cover)}" alt=""></figure>`:'';
- let n=0;const all=[];
- const f=im.slice(0,4).map(m=>{const ps=pinsOf(i,m.id);return `<figure class="rcph ${HS.pin?'pinning':''}" data-act="pinPut" data-id="${esc(i.id)}" data-m="${esc(m.id)}"><img src="${esc(imgSync(m.id))}" alt="${esc(roleLabel(i,m.role))}">${ps.map(p=>{all.push(p);return `<i class="pin-n" style="left:${+p.x}%;top:${+p.y}%" title="${esc(p.t)}">${++n}</i>`}).join('')}</figure>`}).join('');
- return `<div class="rcphs">${f}</div>${all.length?`<ol class="pinl">${all.map(p=>`<li>${esc(p.t)}${v?'':` <button class="x" data-act="pinDel" data-id="${esc(i.id)}" data-k="${esc(p.id)}" aria-label="Supprimer le repère">${ic('trash',14)}</button>`}</li>`).join('')}</ol>`:''}${v?'':`<button class="btn sm ${HS.pin?'primary':''}" data-act="pinMode">${ic('pin',14)} ${HS.pin?'Touchez la photo à l’endroit à expliquer (ou ici pour annuler)':'Ajouter un repère sur la photo'}</button>`}`;
-}
+/* photos de la fiche, avec leurs repères : voir feat-lecture.js */
+const photoHTML=i=>lxPreview(i);
 function viewRecit(){
  const i=pool().find(x=>x.id===view.slice(6)),v=vit();if(!i)return `<div class="empty glass"><b>Fiche introuvable</b><p><button class="btn" data-act="nav" data-v="histoire">Retour à Histoire</button></p></div>`;
  const L=legendOf(i),dec=L?decodeLegend(L,legEra(i)):[],mk=markText(i),h=hoardOf(i),src=srcList(i),priv=v?privateKeys():new Set();
@@ -201,7 +249,8 @@ function viewRecit(){
  ${rel.length?box('Dans votre collection, la même époque','grid',`<div class="nbmini rel">${rel.map(x=>`<button data-act="rcGo" data-id="${esc(x.id)}"><span class="mini">${thumb(x,24)}</span><span class="small">${esc(x.denomination)}<br><span class="muted">${esc(subtitle(x))}</span></span></button>`).join('')}</div>`):''}</div>
  <div>${box('Le monde d’alors','clock',eventsHTML(i),'repères')}
  <section class="panel glass rc" id="rcpol" hidden><h2>${ic('globe',18)} Le territoire d’alors</h2><div class="map glass mini" id="rcmap"></div><p id="rcpt" style="margin-top:8px"></p>${EMP_CREDIT}</section>
- ${dec.some(d=>d.t||d.x)||mk?box('Lire la légende','search',`${mk?`<p>Lettre d’atelier <b>${esc(mk)}</b></p>`:''}${dec.some(d=>d.t||d.x)?decodeHTML(dec):''}`,'repères'):''}
+ ${dec.some(d=>d.t||d.x)||mk||cashOf(i)||trpOf(i)?box('Lire la légende','search',`${mk?`<p>Lettre d’atelier <b>${esc(mk)}</b></p>`:''}${cashHTML(cashOf(i))}${trpHTML(i)}${dec.some(d=>d.t||d.x)?decodeHTML(dec):''}`,'repères'):''}
+ ${iconoOf(i).length?box('Les figures du revers','coin',iconoHTML(iconoOf(i)),'repères'):''}
  ${box('Que valait-elle ?','chart',worthHTML(i),'ordres de grandeur')}${box('Sa famille','graph',famHTML(i),'repères')}
  ${cityOf(i)?box('Sa cité','globe',`<p><b>${esc(cityOf(i).n)}</b> : ${esc(cityOf(i).t)} ${wikiA(cityOf(i).w)}</p>`,'repères'):''}
  ${refsOf(i).length?box('Catalogues en ligne','book',`<ul class="evl">${refsOf(i).map(r=>`<li><time>${esc(r.ref)}</time><span><a class="link" href="${esc(r.u)}" target="_blank" rel="noopener noreferrer">${esc(r.n)}</a></span></li>`).join('')}</ul>`):''}
@@ -274,9 +323,9 @@ function hsTresors(L){
  :`<h2>Trésors</h2><div class="plist">${H_HOARDS.map(h=>`<div class="row" data-act="hsHoard" data-v="${h.k}" tabindex="0" style="grid-template-columns:1fr auto"><span><b>${esc(h.n)}</b><br><small class="muted">découvert en ${h.f}</small></span><span class="muted">${near(h).length||''}</span></div>`).join('')}</div>`}</aside></div>
  ${own.size?`<h2 style="margin:24px 0 10px">Vos lots et trouvailles</h2><div class="nbwho">${[...own.values()].map(o=>`<article class="panel glass"><h3>${esc(o.n)}</h3>${minis(o.its)}</article>`).join('')}</div>`:''}`;
 }
-function decResults(){const l=HS.dec.trim()?decodeLegend(HS.dec,HS.decEra):[];return l.length?decodeHTML(l):'<p class="muted">Le résultat apparaît ici. Exemples : <code>IMP CAES NERVA TRAIAN AVG GERM P M</code>, <code>LVD XIIII D G FR ET NAV REX</code>, <code>E PLURIBUS UNUM</code>.</p>'}
-const hsDecodeur=()=>`<div class="cols"><section class="panel glass"><h2>Légende</h2><p class="muted small">Recopiez le texte gravé ; points et séparateurs sont ignorés, U et V se valent.</p><textarea data-in="hsdec" rows="3" aria-label="Légende à décoder">${esc(HS.dec)}</textarea><div class="seg" style="margin:10px 0">${[['','Toutes'],['R','Romaine'],['F','Royale et moderne']].map(([k,n])=>`<button class="${HS.decEra===k?'on':''}" data-act="hsDecEra" data-v="${k}">${n}</button>`).join('')}</div><div id="decout">${decResults()}</div></section>
- <section class="panel glass"><h2>Date</h2><p class="muted small">« An 12 », « MDCCLXXXIX », 1335 (Hégire), 2510 (bouddhique)…</p><input data-in="hsdate" aria-label="Date à convertir" placeholder="An 12"><div id="dateout" style="margin-top:10px"></div>
+function decResults(){const c=cashRead(HS.dec),l=HS.dec.trim()?decodeLegend(HS.dec.replace(/[\u3400-\u9FFF]/g,' '),HS.decEra):[];if(c)return cashHTML({...c.e,r:c})+(l.length?decodeHTML(l):'');return l.length?decodeHTML(l):'<p class="muted">Le résultat apparaît ici. Exemples : <code>IMP CAES NERVA TRAIAN AVG GERM P M</code>, <code>LVD XIIII D G FR ET NAV REX</code>, <code>E PLURIBUS UNUM</code>, <code>乾隆通寶</code>, <code>ضرب في قسطنطينيه</code>.</p>'}
+const hsDecodeur=()=>`<div class="cols"><section class="panel glass"><h2>Légende</h2><p class="muted small">Recopiez le texte gravé ; points et séparateurs sont ignorés, U et V se valent.</p><textarea data-in="hsdec" rows="3" aria-label="Légende à décoder">${esc(HS.dec)}</textarea><div class="seg" style="margin:10px 0">${[['','Toutes'],['R','Romaine'],['F','Royale, moderne et islamique']].map(([k,n])=>`<button class="${HS.decEra===k?'on':''}" data-act="hsDecEra" data-v="${k}">${n}</button>`).join('')}</div><div id="decout">${decResults()}</div><details style="margin-top:14px"><summary>Les figures des revers romains</summary>${iconoHTML(H_ICONO)}</details></section>
+ <section class="panel glass"><h2>Date</h2><p class="muted small">« An 12 », « MDCCLXXXIX », 1335 (Hégire), « 1223/25 » (sultan ottoman), « Meiji 10 », « 昭和五十年 », « L IΓ » (Alexandrie)…</p><input data-in="hsdate" aria-label="Date à convertir" placeholder="An 12"><div id="dateout" style="margin-top:10px"></div>
  <h2 style="margin-top:22px">Exergue romain</h2><p class="muted small">Marque d’atelier des monnaies du Bas-Empire, sous le revers : préfixe, atelier, officine.</p><input data-in="hsmint" aria-label="Marque d’exergue" placeholder="PLG, TRP, SMANTB, CONOB…"><div id="mintout" style="margin-top:10px"></div><h2 style="margin-top:22px">Lettres d’atelier</h2>${H_MINTMARKS.filter(m=>Object.keys(m.l).length>1).map(m=>`<details><summary>${esc(cname(m.z))}, ${m.a}${m.b===9999?' à nos jours':' à '+m.b}</summary><div class="chips">${Object.entries(m.l).map(([k,n])=>`<span class="chip"><b>${esc(k)}</b> ${esc(n)}</span>`).join('')}</div></details>`).join('')}<details><summary>Ateliers du Bas-Empire (exergue)</summary><div class="chips">${H_RMINT.map(([c,n,l])=>`<span class="chip"><b>${esc(c.split('|')[0])}</b> ${esc(n)} <span class="muted">(${esc(l)})</span></span>`).join('')}</div></details><p class="muted small">Attributions courantes : certaines lettres ont changé de ville au cours du temps. À confirmer dans un catalogue (RIC pour l’Empire romain).</p></section></div>`;
 function viewHistoire(){
  const L=hsOwned();
@@ -290,7 +339,7 @@ const saveOn=async(id,ch)=>{const it=state.items.find(i=>i.id===id);return !!it&
 Object.assign(ACT,{
  hsTab:t=>{HS.tab=t.dataset.v;HS.tour=HS.hoard=null;render()},hsKind:t=>{HS.kind=t.dataset.v;render()},hsTour:t=>{HS.tour=t.dataset.v||null;render();scrollTo(0,0)},hsHoard:t=>{HS.hoard=t.dataset.v||null;render()},hsDecEra:t=>{HS.decEra=t.dataset.v;render()},
  hsWish:t=>openForm(null,{status:'wish',denomination:t.dataset.n,notes:`Parcours « ${t.dataset.t} »`}),
- rcGo:t=>{const id=t.dataset.id;HS.pin=false;if(!$('#modal').hidden)closeModal();setTimeout(()=>go('recit:'+id),30)},rcBack:()=>{HS.pin=false;go('histoire')},
+ rcGo:t=>{const id=t.dataset.id;if(!$('#modal').hidden)closeModal();setTimeout(()=>go('recit:'+id),30)},rcBack:()=>go('histoire'),
  empFrom:t=>{EMP.y=+t.dataset.y;EMP.sel=+t.dataset.i;go('empires')},
  storyEdit:t=>{const i=state.items.find(x=>x.id===t.dataset.id);if(i)promptModal('Le récit de cette pièce',`<p class="muted small" style="margin-bottom:8px">Markdown accepté. Quelques pistes : qui l’a émise et pourquoi, ce qu’elle représente, où elle a circulé, comment elle est arrivée chez vous.</p><textarea id="st_t" rows="12" style="width:100%" aria-label="Récit">${esc(i.story||'')}</textarea>`,'storyOk','Enregistrer',`data-id="${esc(i.id)}"`)},
  wikiOpen:t=>{const i=state.items.find(x=>x.id===t.dataset.id);if(!i)return;WK.id=i.id;WK.res=[];WK.q=wikiIdeas(i)[0]||'';wikiModal(i)},
@@ -304,15 +353,9 @@ Object.assign(ACT,{
   catch(e){toast('Wikipédia est injoignable pour le moment')}
   if(view==='histoire')render();
  },
- pinMode:()=>{HS.pin=!HS.pin;render()},
- pinPut:(t,e)=>{if(!HS.pin)return;const im=$('img',t),r=im.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*100,y=(e.clientY-r.top)/r.height*100;if(x<0||y<0||x>100||y>100)return;
-  const i=state.items.find(q=>q.id===t.dataset.id),o=i?uniq(decodeLegend(legendOf(i),legEra(i)).filter(d=>d.t).map(d=>`${d.s} : ${d.x?d.x+', ':''}${d.t}`)):[];
-  promptModal('Expliquer cet endroit',`<div class="fld"><label>Texte du repère</label><input id="pn_t" required list="pn_l" autocomplete="off" placeholder="Différent de l’atelier, symbole, légende…"><datalist id="pn_l">${o.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div>`,'pinOk','Ajouter',`data-id="${esc(t.dataset.id)}" data-m="${esc(t.dataset.m)}" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}"`)},
- pinDel:async t=>{if(await saveOn(t.dataset.id,i=>({pins:i.pins.filter(p=>p.id!==t.dataset.k)})))render()},
 });
 Object.assign(SUBMIT,{
  storyOk:async f=>{const s=$('#st_t').value.trim(),id=f.dataset.id;if(await saveOn(id,()=>({story:s}))){closeModal();render()}},
- pinOk:async f=>{const d=f.dataset,t=$('#pn_t').value.trim();if(!t)return;HS.pin=false;if(await saveOn(d.id,i=>({pins:[...(i.pins||[]),{id:uid(),m:d.m,x:+d.x,y:+d.y,t}]}))){closeModal();render()}},
  wikiGo:()=>{WK.q=$('#wk_q').value.trim();if(WK.q)wikiSearch()},
 });
 Object.assign(CH,{hsEra:t=>{HS.era=t.value;render()},hsAll:t=>{HS.all=t.checked;render()}});

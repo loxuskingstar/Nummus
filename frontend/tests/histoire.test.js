@@ -4,9 +4,10 @@ const dir = path.join(__dirname, '..', 'js');
 const stub = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : stub()), apply: () => stub(), set: () => true });
 const ctx = vm.createContext({ console, document: stub(), localStorage: { getItem: () => null, setItem() {} }, navigator: {}, Intl, URL, URLSearchParams, setTimeout, clearTimeout });
 ctx.window = ctx;
-vm.runInContext('var addModule=()=>{},homeWidget=()=>{},EXT={detail:[],views:{},after:{}},ACT={},CH={},SUBMIT={},vit=()=>false,privateKeys=()=>new Set(),MINT_DB=[],mintPlace=()=>null,state={items:[],people:[]};', ctx);
+vm.runInContext('var addModule=()=>{},homeWidget=()=>{},EXT={detail:[],views:{},after:{}},ACT={},CH={},SUBMIT={},vit=()=>false,privateKeys=()=>new Set(),MINT_DB=[],ovn=s=>String(s||"").toLowerCase(),mintPlace=()=>null,state={items:[],people:[]};', ctx);
 const load = (f) => vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
-['utils.js', 'data-histoire.js', 'data-antique.js', 'data-royal.js', 'feat-histoire.js', 'feat-empires.js'].forEach(load);
+vm.runInContext(fs.readFileSync(path.join(dir, 'views.js'), 'utf8').match(/function kanjiNum[\s\S]*?\r?\n}\r?\n/)[0], ctx);   // lecture des nombres japonais, partagée avec la vue Outils
+['utils.js', 'data-histoire.js', 'data-antique.js', 'data-royal.js', 'data-monde.js', 'feat-histoire.js', 'feat-empires.js'].forEach(load);
 const run = (c) => JSON.parse(JSON.stringify(vm.runInContext(c, ctx) ?? null));
 const it = (o) => JSON.stringify({ type: 'coin', ...o });
 
@@ -55,7 +56,7 @@ test('parcours : les prédicats ne lèvent pas d’erreur', () => {
   const items = [{ denomination: '1 franc', country: '250', year: 1960, metal: 'Nickel' }, { denomination: 'Denier', ruler: 'Trajan', year: 110 }, { denomination: '' }];
   vm.runInContext(`var __its=${JSON.stringify(items)}`, ctx);
   const r = run(`H_TOURS.map(t=>tourRun(t,__its).map(s=>s.its.length))`);
-  assert.equal(r.length, 11);
+  assert.equal(r.length, 14);
 });
 
 test('point dans un polygone, trous compris', () => {
@@ -120,4 +121,39 @@ test('cités grecques et catalogues en ligne', () => {
   assert.ok(r.includes('https://numismatics.org/crro/id/rrc-494.23'));
   assert.ok(r.includes('https://rpc.ashmus.ox.ac.uk/coins/1/4567'));
   assert.ok(r.some((u) => u.startsWith('https://numismatics.org/ocre/results?q=')));
+});
+
+test('monde : Hégire, ères japonaises, sultans ottomans, Alexandrie', () => {
+  assert.deepEqual(run('hijriStart(1)'), { y: 622, m: 7, d: 16 });
+  const h = run('hijriStart(1223)');
+  assert.equal(h.y, 1808); assert.ok(h.m === 2 || h.m === 3);
+  assert.match(run(`datesHTML('1223/25')`), /Mahmoud II.*1247/);
+  assert.match(run(`datesHTML('Meiji 10')`), /1877/);
+  assert.match(run(`datesHTML('昭和五十年')`), /1975/);
+  assert.match(run(`datesHTML('年十五和昭')`), /1975.*droite à gauche/);
+  assert.match(run(`datesHTML('民國38年')`), /1949/);
+  assert.match(run(`datesHTML('L IΓ')`), /an 13 du règne/);
+});
+
+test('monde : sapèques, légendes arabes, ateliers des Amériques', () => {
+  const c = run(`cashRead('乾隆通宝')`);
+  assert.equal(c.e.p, 'qian long'); assert.equal(c.end, '通寶'); assert.equal(c.turned, false);
+  assert.equal(run(`cashRead('乾通隆寶')`).turned, true);
+  assert.equal(run(`cashOf(${it({ denomination: 'Kangxi tongbao' })}).p`), 'kang xi');
+  assert.equal(run(`cashOf(${it({ denomination: '1 franc' })})`), null);
+  assert.ok(run(`decodeLegend('ضَرَب في قسطنطينيه','F')`).filter((x) => x.t).length >= 2);
+  assert.equal(run(`markCity(${it({ country: '484', year: 1790, mint: 'Mo' })})`), 'Mexico');
+  assert.equal(run(`markCity(${it({ country: '068', year: 1650, mint: 'PTS' })})`), 'Potosí');
+  assert.equal(run(`rulerOf(${it({ ruler: 'Kangxi', country: '156', year: 1700 })}).n`), 'Kangxi');
+});
+
+test('antique : puissance tribunicienne et figures des revers', () => {
+  const t = run(`trpOf(${it({ ruler: 'Trajan', issuer: 'Empire romain', year: 116, legend: 'IMP CAES NER TRAIANO OPTIMO AVG GER DAC P M TR P XX COS VI' })})`);
+  assert.deepEqual([t.n, t.a, t.b, t.cos], [20, 115, 116, 6]);
+  const b = run(`trpOf(${it({ ruler: 'Auguste', issuer: 'Empire romain', year: 13, legend: 'CAESAR AVGVSTVS TR POT XXXVII' })})`);
+  assert.deepEqual([b.a, b.b], [14, 15]);   // 37e renouvellement : fin juin 14 (1re : juin 23 av. J.-C.)
+  const z = run(`trpOf(${it({ ruler: 'Auguste', issuer: 'Empire romain', year: 1, legend: 'AVGVSTVS TR POT XXIV' })})`);
+  assert.deepEqual([z.a, z.b], [1, 2]);   // pas d'année zéro
+  assert.ok(run(`iconoOf(${it({ issuer: 'Empire romain', year: 330, legend: 'PROVIDENTIAE AVGG' })})`).some((x) => x.n === 'Providentia'));
+  assert.deepEqual(run(`iconoOf(${it({ country: '250', year: 1900, legend: 'PAX' })})`), []);
 });
