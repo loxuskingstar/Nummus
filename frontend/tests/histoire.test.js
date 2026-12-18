@@ -6,7 +6,7 @@ const ctx = vm.createContext({ console, document: stub(), localStorage: { getIte
 ctx.window = ctx;
 vm.runInContext('var addModule=()=>{},homeWidget=()=>{},EXT={detail:[],views:{},after:{}},ACT={},CH={},SUBMIT={},vit=()=>false,privateKeys=()=>new Set(),MINT_DB=[],mintPlace=()=>null,state={items:[],people:[]};', ctx);
 const load = (f) => vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
-['utils.js', 'data-histoire.js', 'feat-histoire.js', 'feat-empires.js'].forEach(load);
+['utils.js', 'data-histoire.js', 'data-antique.js', 'data-royal.js', 'feat-histoire.js', 'feat-empires.js'].forEach(load);
 const run = (c) => JSON.parse(JSON.stringify(vm.runInContext(c, ctx) ?? null));
 const it = (o) => JSON.stringify({ type: 'coin', ...o });
 
@@ -55,7 +55,7 @@ test('parcours : les prédicats ne lèvent pas d’erreur', () => {
   const items = [{ denomination: '1 franc', country: '250', year: 1960, metal: 'Nickel' }, { denomination: 'Denier', ruler: 'Trajan', year: 110 }, { denomination: '' }];
   vm.runInContext(`var __its=${JSON.stringify(items)}`, ctx);
   const r = run(`H_TOURS.map(t=>tourRun(t,__its).map(s=>s.its.length))`);
-  assert.equal(r.length, 8);
+  assert.equal(r.length, 11);
 });
 
 test('point dans un polygone, trous compris', () => {
@@ -71,4 +71,53 @@ test('frontières : index et tranches cohérents', () => {
   const t = JSON.parse(fs.readFileSync(path.join(v, '1900.json'), 'utf8'));
   const g = t.objects.e.geometries;
   assert.ok(g.length > 50 && g.every((x) => ix.names[x.properties.i]));
+});
+
+test('antique : empereurs, impératrices, rois grecs, Byzance', () => {
+  const r = (o) => (run(`rulerOf(${it(o)})`) || {}).n;
+  assert.equal(r({ ruler: 'Constantin II', year: 338 }), 'Constantin II');
+  assert.equal(r({ ruler: 'Constantin', year: 320 }), 'Constantin Ier');
+  assert.equal(r({ ruler: 'Faustina II', year: 160 }), 'Faustine la Jeune');
+  assert.equal(r({ ruler: 'Lysimaque', country: '300', year: -290 }), 'Lysimaque');
+  assert.equal(r({ ruler: 'Basile II', year: 1000 }), 'Basile II');
+  assert.equal(r({ ruler: 'Philippe II', year: 248 }), 'Philippe II (empereur romain)');
+});
+
+test('exergues du Bas-Empire', () => {
+  const m = (s) => (run(`romanMint(${JSON.stringify(s)})`) || {}).city;
+  assert.equal(m('PLG'), 'Lyon'); assert.equal(m('TRP•'), 'Trèves'); assert.equal(m('SMANTB'), 'Antioche');
+  assert.equal(m('CONSA'), 'Constantinople'); assert.equal(m('SCONST'), 'Arles'); assert.equal(m('CONOB'), 'Constantinople');
+  assert.equal(m('ASIS*'), 'Siscia'); assert.equal(m('AQP'), 'Aquilée'); assert.equal(m('SMHB'), 'Héraclée'); assert.equal(m('TSA'), 'Thessalonique');
+  assert.equal(m('Lyon'), undefined); assert.equal(m(''), undefined);
+  assert.equal(run(`markCity(${it({ ruler: 'Constantin', year: 320, exergue: 'PLG' })})`), 'Lyon');
+  assert.equal(run(`markCity(${it({ mint: 'A', country: '250', year: 1850 })})`), 'Paris');   // pas d'effet sur les pièces modernes
+});
+
+test('légendes grecques et royales', () => {
+  const t = (s, e = '') => run(`decodeLegend(${JSON.stringify(s)},${JSON.stringify(e)})`).filter((x) => x.t).map((x) => x.s);
+  assert.deepEqual(t('ΒΑΣΙΛΕΩΣ ΑΛΕΞΑΝΔΡΟΥ', 'R'), ['ΒΑΣΙΛΕΩΣ', 'ΑΛΕΞΑΝΔΡΟΥ']);
+  assert.ok(t('βασιλέως λυσιμάχου').includes('ΛΥΣΙΜΑΧΟΥ'));
+  assert.ok(t('XPISTIANA RELIGIO', 'F').length === 1);
+  assert.match(run(`datesHTML("l'an 4 de la liberté")`), /1792/);
+});
+
+test('valeurs : système d’Auguste et livres tournois', () => {
+  const a = run(`asWorth(${it({ denomination: 'Denier', ruler: 'Tibère', year: 20 })})`);
+  assert.equal(a.as, 16); assert.equal(a.days, 1.6);
+  assert.equal(run(`asWorth(${it({ denomination: 'Denier', ruler: 'Trajan', year: 110 })})`), null);   // hors de la période de Tacite
+  const l = run(`livreWorth(${it({ denomination: 'Louis d’or', country: '250', year: 1750 })})`);
+  assert.equal(l.v, 24); assert.ok(Math.abs(l.fr - 23.70) < 0.01);
+  assert.equal(run(`lsd(1.2)`), '1 livre 4 sols');
+  assert.equal(run(`livreWorth(${it({ denomination: 'Liard', country: '250', year: 1700 })}).v`), 0.0125);
+  assert.ok(run(`livreWorth(${it({ denomination: 'Écu', country: '250', year: 1700 })}).early`));
+  assert.equal(run(`livreWorth(${it({ denomination: '5 francs', country: '250', year: 1870 })})`), null);
+});
+
+test('cités grecques et catalogues en ligne', () => {
+  assert.equal(run(`cityOf(${it({ issuer: 'Athènes', denomination: 'Tétradrachme', year: -440 })}).k`), 'athenes');
+  assert.equal(run(`cityOf(${it({ mint: 'Marseille', denomination: '5 francs', year: 1870 })})`), null);   // pas Massalia
+  const r = run(`refsOf(${it({ catalog: 'Crawford 494/23 ; RPC I 4567 ; RIC VII Lyon 45' })})`).map((x) => x.u);
+  assert.ok(r.includes('https://numismatics.org/crro/id/rrc-494.23'));
+  assert.ok(r.includes('https://rpc.ashmus.ox.ac.uk/coins/1/4567'));
+  assert.ok(r.some((u) => u.startsWith('https://numismatics.org/ocre/results?q=')));
 });

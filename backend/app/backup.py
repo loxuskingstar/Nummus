@@ -30,9 +30,13 @@ def run_backup(label: str = "nummus") -> str:
     try:
         with dst:
             src.backup(dst)
+        ok = dst.execute("PRAGMA quick_check").fetchone()[0]
     finally:
         src.close()
         dst.close()
+    if ok != "ok":   # une copie illisible ne doit pas remplacer une bonne sauvegarde dans la rotation
+        dest.unlink(missing_ok=True)
+        raise RuntimeError(f"sauvegarde {dest.name} invalide : {ok}")
     rotate()
     log.info("sauvegarde %s", dest.name)
     return dest.name

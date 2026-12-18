@@ -187,3 +187,54 @@ def test_shares_disappear_with_the_profile(client):
     assert client.get(path).status_code == 200
     client.delete("/api/users/u")
     assert client.get(path).status_code == 404
+
+
+def test_request_and_item_size_limits(tmp_path):
+    m = load_app(tmp_path, NUMMUS_MAX_BODY_MB=30, NUMMUS_MAX_ITEM_KB=64)
+    with TestClient(m["main"].app) as c:
+        c.put("/api/users/u", json={"id": "u", "name": "u"})
+        big = b"x" * (31 * 1024 * 1024)
+        assert c.put("/api/users/u/images/i", content=big, headers={"content-type": "image/jpeg"}).status_code == 413
+
+        def chunks():   # sans Content-Length : le comptage des octets reçus prend le relais
+            for _ in range(31):
+                yield b"x" * (1024 * 1024)
+        assert c.put("/api/users/u/images/i", content=chunks(), headers={"content-type": "image/jpeg"}).status_code == 413
+        assert c.put("/api/users/u/items/a", json={"id": "a", "notes": "n" * 70000}).status_code == 413
+        assert c.put("/api/users/u/items/a", json={"id": "a", "notes": "n" * 1000}).status_code == 204
+
+
+def test_backup_keeps_history_fields(tmp_path):
+    """Récit, voyage, repères sur la photo et sources Wikipédia passent par la sauvegarde et la restauration."""
+    m = load_app(tmp_path)
+    it = {"id": "r1", "denomination": "Louis d’or", "year": 1690, "story": "Trouvée **au grenier**",
+          "journey": [{"id": "j1", "k": "mint", "p": "Paris", "lat": 48.857, "lon": 2.352, "y": 1690, "sure": True, "n": ""}],
+          "pins": [{"id": "p1", "m": "im1", "x": 30, "y": 40, "t": "Lettre A"}],
+          "sources": [{"id": "s1", "title": "Louis XIV", "text": "Roi de France", "d": 1}], "legend": "LVD XIIII D G FR ET NAV REX",
+          "exergue": "", "findspot": "Champ près de Rouen"}
+    with TestClient(m["main"].app) as c:
+        c.put("/api/users/u", json={"id": "u", "name": "u"})
+        c.put("/api/users/u/meta/prefs", json={"people": [{"id": "louis xiv", "title": "Louis XIV", "text": "…"}]})
+        assert c.put("/api/users/u/items/r1", json=it).status_code == 204
+        name = c.post("/api/backups").json()["name"]
+        c.delete("/api/users/u/items/r1")
+        assert c.post(f"/api/backups/{name}/restore").status_code == 200
+        back = {i["id"]: i for i in c.get("/api/users/u/items").json()}["r1"]
+        for k in ("story", "journey", "pins", "sources", "legend", "findspot"):
+            assert back[k] == it[k], k
+
+
+def test_security_headers(client):
+    h = client.get("/api/health").headers
+    assert "camera=(self)" in h["permissions-policy"] and h["cross-origin-opener-policy"] == "same-origin"
+    assert "frame-ancestors 'none'" in h["content-security-policy"]
+
+
+def test_backup_is_checked_after_writing(tmp_path):
+    m = load_app(tmp_path)
+    with TestClient(m["main"].app):
+        name = m["backup"].run_backup("manuel")
+        import sqlite3
+        c = sqlite3.connect(m["config"].BACKUP_DIR / name)
+        assert c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        c.close()

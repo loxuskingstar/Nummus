@@ -15,9 +15,12 @@ const wikiA=(w,l='Wikipédia')=>`<a class="link" href="${esc(wikiURL(w))}" targe
 const spanY=i=>{const a=+i.year,b=isEmpty(i.yearEnd)?a:Math.max(a,+i.yearEnd);return[a,b]};
 
 /* ---------- rapprochements ---------- */
+/* mémoïsation : ces fonctions ne dépendent que des champs listés dans la clé ; le cache est vidé au-delà de 4000 entrées */
+const memo=(key,fn)=>{const c=new Map();return i=>{const k=key(i);if(c.has(k))return c.get(k);if(c.size>4000)c.clear();const v=fn(i);c.set(k,v);return v}};
+const kYear=i=>`${i.year??''}|${i.yearEnd??''}|${i.country||''}`;
 H_RULERS.forEach(r=>{r.re=r.k.map(k=>new RegExp(`(^|[^a-z0-9])${rx(k)}(?=$|[^a-z0-9])(?!\\s+(ier|[ivx]+)\\b)`))});
 /* souverain reconnu dans le champ « Souverain », compatible avec le pays et l'année */
-function rulerOf(i){
+const rulerOf=memo(i=>`${i.ruler||''}|${kYear(i)}`,i=>{
  const n=norm(i.ruler).replace(/’/g,"'");if(!n)return null;let best=null,len=0;
  for(const r of H_RULERS){
   const R=r.z.includes('R');
@@ -26,37 +29,53 @@ function rulerOf(i){
   r.re.forEach((re,j)=>{if(re.test(n)&&r.k[j].length>len){best=r;len=r.k[j].length}});
  }
  return best;
-}
+});
 /* qui régnait ce jour-là ? (pays et année seulement) */
 function reignsAt(i){
  if(!hasYear(i))return[];const[a,b]=spanY(i),ro=isRoman(i);
  return H_RULERS.filter(r=>(ro?r.z.includes('R'):!r.z.includes('R')&&r.z.includes(i.country))&&r.a<=b&&r.b>=a);
 }
 const regimeAt=i=>i.country==='250'&&hasYear(i)?H_REGIMES.find(r=>+i.year>=r[1]&&+i.year<=r[2]):null;
-function eventsFor(i,max=6){
+const eventsAll=memo(i=>`${kYear(i)}|${i.issuer||''}|${i.dynasty||''}|${i.ruler||''}`,i=>eventsCalc(i,6));
+const eventsFor=(i,max=6)=>eventsAll(i).slice(0,max);
+function eventsCalc(i,max){
  if(!hasYear(i))return[];const[a,b]=spanY(i),pad=a<500?25:a<1500?15:a<1800?8:4,z=isRoman(i)?['R',i.country]:[i.country];
  const gap=e=>Math.max(0,e.a-b,a-e.b),sc=e=>gap(e)+(z.some(x=>x&&e.z.includes(x))?0:20);
  return H_EVENTS.filter(e=>gap(e)<=pad&&(z.some(x=>x&&e.z.includes(x))||e.z.includes('*'))).sort((x,y)=>sc(x)-sc(y)||(x.b-x.a)-(y.b-y.a)).slice(0,max).sort((x,y)=>x.a-y.a);
 }
 const famText=i=>norm(`${i.denomination||''} ${i.currency||''}`);
 const FAM_RE=H_FAMILIES.map(f=>f.m.map(m=>new RegExp(m[1])));
-function familyOf(i){const t=famText(i);if(!t)return null;for(let k=0;k<H_FAMILIES.length;k++){const j=FAM_RE[k].findIndex(r=>r.test(t));if(j>=0)return{f:H_FAMILIES[k],branch:H_FAMILIES[k].m[j][0]}}return null}
+const familyOf=memo(famText,i=>{const t=famText(i);if(!t)return null;for(let k=0;k<H_FAMILIES.length;k++){const j=FAM_RE[k].findIndex(r=>r.test(t));if(j>=0)return{f:H_FAMILIES[k],branch:H_FAMILIES[k].m[j][0]}}return null});
 const unionsOf=i=>hasYear(i)?H_UNIONS.filter(u=>u.m.some(([c,a,b])=>c===i.country&&+i.year>=a&&+i.year<=(b||9999))&&(!u.den||u.den.test(famText(i)))&&(!u.metal||(i.type!=='note'&&u.metal.test(norm(i.metal))))):[];
 const hoardOf=i=>{const t=norm(i.hoard);return t?H_HOARDS.find(h=>h.m.some(m=>t.includes(m)))||null:null};
+/* marque d'exergue du Bas-Empire -> atelier : préfixe (SM « sacra moneta », officine P S T Q ou A B Γ Δ), code de l'atelier, officine ou OB (or pur) */
+function romanMint(code){
+ const s=String(code||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-ZΑ-ΩЄ]/g,'');if(!s||s.length>9)return null;
+ for(const[k,city,lat]of H_RMINT_RE){const m=s.match(new RegExp(`^(SM|[PSTQ]|[ABΓΔEЄ])?${k}(OB|PS|[ABΓΔEЄSZHΘIPTQ])?$`));if(m)return{code:s,city,lat,off:m[2]||m[1]||''}}
+ return null;
+}
+const lateRoman=i=>isRoman(i)&&(!hasYear(i)||+i.year>=260);
+const romanMintOf=i=>lateRoman(i)?romanMint(i.exergue)||romanMint(i.mint):null;
 /* lettre d'atelier -> ville, selon le pays et l'année */
 function markCity(i){
+ const rm=romanMintOf(i);if(rm)return rm.city;
  const m=String(i.mint||'').trim().toUpperCase();if(!/^([A-Z]{1,2}|[9&])$/.test(m)||!hasYear(i))return'';
  const s=H_MINTMARKS.find(x=>x.z===i.country&&+i.year>=x.a&&+i.year<=x.b&&x.l[m]);if(!s)return'';
  const c=s.l[m];return/ puis |\(|,/.test(c)?c.split(/ puis |\s*\(|,/)[0]:c;
 }
-const markText=i=>{const m=String(i.mint||'').trim().toUpperCase(),s=markCity(i)&&H_MINTMARKS.find(x=>x.z===i.country&&+i.year>=x.a&&+i.year<=x.b&&x.l[m]);return s?`${m} : ${s.l[m]}`:''};
+const offTxt=o=>o==='OB'?'or pur (obryziacum)':o==='PS'?'argent pur (pusulatum)':o==='SM'?'« sacra moneta », monnaie sacrée':o?`officine ${o}`:'';
+const markText=i=>{const rm=romanMintOf(i);if(rm)return`${rm.code} : ${rm.city} (${rm.lat})${rm.off?', '+offTxt(rm.off):''}`;const m=String(i.mint||'').trim().toUpperCase(),s=markCity(i)&&H_MINTMARKS.find(x=>x.z===i.country&&+i.year>=x.a&&+i.year<=x.b&&x.l[m]);return s?`${m} : ${s.l[m]}`:''};
+
+const cityOf=memo(i=>`${i.type}|${kYear(i)}|${i.issuer||''}|${i.mint||''}|${i.denomination||''}|${i.series||''}`,i=>i.type==='note'||(hasYear(i)&&+i.year>70)?null:H_CITIES.find(c=>c.m.test(norm(`${i.issuer||''} ${i.mint||''} ${i.denomination||''} ${i.series||''}`)))||null);
+/* références de catalogues avec une notice en ligne (CRRO, RPC, OCRE, PELLA) */
+function refsOf(i){const t=String(i.catalog||'');if(!t)return[];const out=[];for(const[re,url,n]of H_REFS){const m=t.match(re);if(m){const u=url(m);if(/^https:\/\/[a-z.]+\//.test(u))out.push({ref:m[0].trim(),u,n})}}return out}
 
 /* ---------- décodeur de légendes ---------- */
 const LEG=H_LEGENDS.map(l=>({re:new RegExp('^(?:'+l[0]+')(?=$| )'),x:l[1],t:l[2],d:l[3]}));
-const legNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[’']/g,' ').replace(/[^A-Z0-9&\u0370-\u03FF\u0400-\u04FF\n]+/g,' ').replace(/U/g,'V').replace(/ +/g,' ').trim();
+const legNorm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\u03F9/g,'Σ').replace(/[’']/g,' ').replace(/[^A-Z0-9&\u0370-\u03FF\u0400-\u04FF\n]+/g,' ').replace(/U/g,'V').replace(/ +/g,' ').trim();
 /* era : 'R' romaine, 'F' royale, 'A' moderne, '' toutes ; renvoie [{s (texte lu), x, t}] avec les mots non reconnus regroupés */
 function decodeLegend(text,era=''){
- const out=[],ok=l=>!era||(era==='R'?l.d==='R':l.d!=='R');let s=legNorm(text).replace(/\n/g,' ');
+ const out=[],ok=l=>!era||l.d==='G'||(era==='R'?l.d==='R':l.d!=='R');let s=legNorm(text).replace(/\n/g,' ');
  while(s){
   let best=null,n=0;for(const l of LEG){if(!ok(l))continue;const m=s.match(l.re);if(m&&m[0].length>n){best=l;n=m[0].length}}
   if(best){out.push({s:s.slice(0,n),x:best.x,t:best.t});s=s.slice(n).trim()}
@@ -78,6 +97,8 @@ function datesHTML(q){
  const s=String(q||'').trim(),out=[];if(!s)return'';
  let m=s.match(/^an\s*(\d{1,2}|[ivx]+)$/i);
  if(m){const n=/\d/.test(m[1])?+m[1]:fromRoman(m[1]);if(n>=1&&n<=14)out.push([`An ${toRoman(n)} de la République`,n===14?'septembre à décembre 1805':`septembre ${1791+n} à septembre ${1792+n}`])}
+ m=s.match(/^l?.?\s*an\s*(\d{1,2}|[ivx]+)\s*de la libert/i);
+ if(m){const n=/\d/.test(m[1])?+m[1]:fromRoman(m[1]);if(n>=1&&n<=5)out.push([`L’an ${n} de la liberté`,`14 juillet ${1788+n} au 13 juillet ${1789+n}`])}
  if(/^[ivxlcdm]{2,}$/i.test(s)){const n=fromRoman(s);if(n&&toRoman(n)===s.toUpperCase())out.push(['Chiffres romains',String(n)])}
  if(/^\d{1,4}$/.test(s)){const h=+s;if(h>=1&&h<=1500){const a=Math.floor(h*.970224+621.5774);out.push(['Si c’est une année de l’Hégire (calendrier lunaire)',`commence en ${a}`])}if(h>=1&&h<=1500)out.push(['Si c’est une année solaire persane',`mars ${h+621} à mars ${h+622}`]);if(h>=2400&&h<=2600)out.push(['Si c’est une année bouddhique (Thaïlande)',String(h-543)]);if(h>=1&&h<=2800&&h>700)out.push(['Si c’est une année depuis la fondation de Rome',fmtYear(h<=753?h-754:h-753)])}
  return out.length?`<table class="ref">${out.map(o=>`<tr><th>${esc(o[0])}</th><td>${esc(o[1])}</td></tr>`).join('')}</table>`:'<p class="muted small">Date non reconnue.</p>';
@@ -96,14 +117,26 @@ function worthOf(i){
  if(k)r.eur=a.n*k/(y>=2002?1:y>=1960?6.55957:655.957);
  return r.bread||r.eur?r:null;
 }
+/* système d'Auguste : valeur en as et en journées de solde d'un légionnaire (10 as, d'après Tacite), de -23 à 68 */
+function asWorth(i){if(!hasYear(i)||!isRoman(i)||+i.year<-23||+i.year>68)return null;const t=famText(i),d=H_AS.find(a=>new RegExp(a[0]).test(t));return d?{n:d[1],as:d[2],days:d[2]/10}:null}
+/* cours légal en livres tournois (1726-1793), et conversion en francs de 1796 : 1 franc = 1 livre et 3 deniers */
+function livreWorth(i){
+ if(!hasYear(i)||i.country!=='250'||i.type==='note')return null;const y=+i.year,t=famText(i),d=H_LT.find(x=>x.re.test(t));if(!d)return null;
+ if(y<d.a||y>d.b)return/louis|ecu/.test(t)&&y<1726&&y>=1640?{early:true,n:d.n}:null;
+ return{...d,fr:d.v*240/243};
+}
+const lsd=v=>{const dn=Math.round(v*240),L=Math.floor(dn/240),S=Math.floor(dn%240/12),D=dn%12;return[L&&pl(L,'livre','livres'),S&&pl(S,'sol','sols'),D&&pl(D,'denier','deniers')].filter(Boolean).join(' ')||'0'};
 const nfA=(n,d)=>new Intl.NumberFormat('fr-FR',{maximumSignificantDigits:d}).format(n);
 const durTxt=h=>h<1/30?`${nfA(h*3600,2)} secondes`:h<1?`${nfA(h*60,2)} minutes`:h<16?`${nfA(h,2)} heures`:`${nfA(h/8,2)} journées de 8 heures`;
 function worthHTML(i){
- const w=worthOf(i),ro=hasYear(i)&&isRoman(i)?H_PRICES.filter(p=>+i.year<=p.b&&+i.year>=p.a):[];
- if(!w&&!ro.length)return'';
- return `${w?`<div class="worth">${w.bread?`<div><b>${w.bread<1?`${nfA(w.bread*1000,2)} g`:`${nfA(w.bread,2)} kg`}</b><span>de pain en ${w.y}</span></div><div><b>${durTxt(w.work)}</b><span>de salaire d’un manœuvre, charges comprises</span></div>`:''}${w.eur?`<div><b>≈ ${nfA(w.eur,2)} €</b><span>de pouvoir d’achat en 2025</span></div>`:''}</div>
+ const w=worthOf(i),ro=hasYear(i)&&isRoman(i)?H_PRICES.filter(p=>+i.year<=p.b&&+i.year>=p.a):[],as=asWorth(i),lt=livreWorth(i);
+ if(!w&&!ro.length&&!as&&!lt)return'';
+ return `${as?`<div class="worth"><div><b>${nfA(as.as,3)} as</b><span>valeur d’un ${esc(as.n)} dans le système d’Auguste</span></div><div><b>${as.days<1?`${nfA(as.days*10,2)} dixièmes`:nfA(as.days,2)} de journée</b><span>de solde d’un légionnaire (10 as par jour)</span></div></div><p class="muted small">Un aureus valait 25 deniers, un denier 4 sesterces, un sesterce 4 as (${wikiA('Aureus','Wikipédia')}).</p>`:''}
+ ${lt&&lt.early?`<p>Avant la réformation de 1726, le cours du ${esc(lt.n)} changeait souvent par ordonnance : il faudrait connaître l’année exacte du cours. ${wikiA('Livre tournois')}</p>`:''}
+ ${lt&&!lt.early?`<div class="worth"><div><b>${esc(lsd(lt.v))}</b><span>cours légal du ${esc(lt.n)} (1726-1793)</span></div><div><b>≈ ${nfA(lt.fr,3)} F</b><span>en francs de 1796 (1 franc = 1 livre et 3 deniers)</span></div></div><p class="muted small">Une livre vaut 20 sols, un sol 12 deniers. Sources : ${wikiA('Écu (monnaie)','Écu')}, ${wikiA('Franc français','Franc français')} sur Wikipédia.</p>`:''}
+ ${w?`<div class="worth">${w.bread?`<div><b>${w.bread<1?`${nfA(w.bread*1000,2)} g`:`${nfA(w.bread,2)} kg`}</b><span>de pain en ${w.y}</span></div><div><b>${durTxt(w.work)}</b><span>de salaire d’un manœuvre, charges comprises</span></div>`:''}${w.eur?`<div><b>≈ ${nfA(w.eur,2)} €</b><span>de pouvoir d’achat en 2025</span></div>`:''}</div>
  <p class="muted small">Au moment de l’émission, ordres de grandeur. Sources : ${w.bread?'<a class="link" href="https://stats.fourastie-sauvy.org/" target="_blank" rel="noopener noreferrer">comité Fourastié-Sauvy</a> d’après l’INSEE (pain usuel, baguette depuis 1961)':''}${w.bread&&w.eur?' ; ':''}${w.eur?'<a class="link" href="https://www.insee.fr/fr/information/2417794" target="_blank" rel="noopener noreferrer">INSEE</a>, coefficients du franc et de l’euro, arrondis'+(w.y<1920?' (marge de 10 % environ avant 1920)':''):''}.${i.metal&&/\bor\b|argent/.test(norm(i.metal))&&w.y<1940?' Ce calcul ne dit rien de la valeur du métal ni de la cote.':''}</p>`:''}
- ${ro.map(p=>`<p>${esc(p.n)} <span class="muted small">Source : <a class="link" href="${esc(p.u)}" target="_blank" rel="noopener noreferrer">${esc(p.s)}</a>.</span></p>`).join('')}`;
+ ${ro.filter(p=>!as||p.a!==-27).map(p=>`<p>${esc(p.n)} <span class="muted small">Source : <a class="link" href="${esc(p.u)}" target="_blank" rel="noopener noreferrer">${esc(p.s)}</a>.</span></p>`).join('')}`;
 }
 
 /* ---------- Wikipédia, à la demande ---------- */
@@ -135,7 +168,7 @@ const box=(t,ic_,h,tag='')=>h?`<section class="panel glass rc"><h2>${ic(ic_,18)}
 function ledeOf(i){
  const r=rulerOf(i),g=regimeAt(i),who=r?`sous ${r.n} (${fmtYear(r.a)}${r.b===9999?', règne en cours':' à '+fmtYear(r.b)}, ${r.d})`:g?`sous ${{'Régime de Vichy':'le régime de Vichy','Gouvernement provisoire de la République française':'le Gouvernement provisoire'}[g[0]]||'la '+g[0].replace(' (France)','')}`:i.ruler?`sous ${i.ruler}`:'';
  const c=[hasYear(i)&&(+i.yearEnd>+i.year?`daté${i.type==='note'?'':'e'} de ${yearSpan(i)}`:`${i.type==='note'?'Émis':'Frappée'} en ${fmtYear(i.year)}`),(markCity(i)||i.mint)&&i.type!=='note'&&`à ${markCity(i)||i.mint}`,who].filter(Boolean).join(' ');
- return c?c[0].toUpperCase()+c.slice(1)+'.':'';
+ return c?c[0].toUpperCase()+c.slice(1)+(c.endsWith('.')?'':'.'):'';
 }
 function reignNote(i){
  if(i.ruler&&rulerOf(i))return'';const l=reignsAt(i);if(!l.length)return'';
@@ -153,23 +186,25 @@ const pinsOf=(i,m)=>(Array.isArray(i.pins)?i.pins:[]).filter(p=>p.m===m);
 function photoHTML(i){
  const im=i.imgs||[],v=vit();if(!im.length)return i.cover?`<figure class="rcph"><img src="${esc(i.cover)}" alt=""></figure>`:'';
  let n=0;const all=[];
- const f=im.slice(0,4).map(m=>{const ps=pinsOf(i,m.id);return `<figure class="rcph ${HS.pin?'pinning':''}" data-act="pinPut" data-id="${i.id}" data-m="${esc(m.id)}"><img src="${esc(imgSync(m.id))}" alt="${esc(roleLabel(i,m.role))}">${ps.map(p=>{all.push(p);return `<i class="pin-n" style="left:${+p.x}%;top:${+p.y}%" title="${esc(p.t)}">${++n}</i>`}).join('')}</figure>`}).join('');
- return `<div class="rcphs">${f}</div>${all.length?`<ol class="pinl">${all.map(p=>`<li>${esc(p.t)}${v?'':` <button class="x" data-act="pinDel" data-id="${i.id}" data-k="${p.id}" aria-label="Supprimer le repère">${ic('trash',14)}</button>`}</li>`).join('')}</ol>`:''}${v?'':`<button class="btn sm ${HS.pin?'primary':''}" data-act="pinMode">${ic('pin',14)} ${HS.pin?'Touchez la photo à l’endroit à expliquer (ou ici pour annuler)':'Ajouter un repère sur la photo'}</button>`}`;
+ const f=im.slice(0,4).map(m=>{const ps=pinsOf(i,m.id);return `<figure class="rcph ${HS.pin?'pinning':''}" data-act="pinPut" data-id="${esc(i.id)}" data-m="${esc(m.id)}"><img src="${esc(imgSync(m.id))}" alt="${esc(roleLabel(i,m.role))}">${ps.map(p=>{all.push(p);return `<i class="pin-n" style="left:${+p.x}%;top:${+p.y}%" title="${esc(p.t)}">${++n}</i>`}).join('')}</figure>`}).join('');
+ return `<div class="rcphs">${f}</div>${all.length?`<ol class="pinl">${all.map(p=>`<li>${esc(p.t)}${v?'':` <button class="x" data-act="pinDel" data-id="${esc(i.id)}" data-k="${esc(p.id)}" aria-label="Supprimer le repère">${ic('trash',14)}</button>`}</li>`).join('')}</ol>`:''}${v?'':`<button class="btn sm ${HS.pin?'primary':''}" data-act="pinMode">${ic('pin',14)} ${HS.pin?'Touchez la photo à l’endroit à expliquer (ou ici pour annuler)':'Ajouter un repère sur la photo'}</button>`}`;
 }
 function viewRecit(){
  const i=pool().find(x=>x.id===view.slice(6)),v=vit();if(!i)return `<div class="empty glass"><b>Fiche introuvable</b><p><button class="btn" data-act="nav" data-v="histoire">Retour à Histoire</button></p></div>`;
  const L=legendOf(i),dec=L?decodeLegend(L,legEra(i)):[],mk=markText(i),h=hoardOf(i),src=srcList(i),priv=v?privateKeys():new Set();
  const rel=pool().filter(x=>x!==i&&x.status!=='wish'&&((rulerOf(i)&&rulerOf(x)===rulerOf(i))||(hasYear(i)&&hasYear(x)&&x.country===i.country&&i.country&&Math.abs(x.year-i.year)<=5))).slice(0,8);
- return `<header class="head"><div><button class="btn sm" data-act="rcBack">${ic('rewind',14)} Histoire</button><h1 style="margin-top:10px">${esc(i.denomination)}</h1><p class="sub">${esc([i.issuer||cname(i.country),yearSpan(i)].filter(Boolean).join(' · '))}</p></div><div class="actions"><button class="btn" data-act="open" data-id="${i.id}">${ic('coin',16)} La fiche</button>${v?'':`<button class="btn" data-act="wikiOpen" data-id="${i.id}">${ic('search',16)} Chercher une source</button><button class="btn primary" data-act="storyEdit" data-id="${i.id}">${ic('edit',16)} ${i.story?'Modifier le récit':'Écrire le récit'}</button>`}</div></header>
+ return `<header class="head"><div><button class="btn sm" data-act="rcBack">${ic('rewind',14)} Histoire</button><h1 style="margin-top:10px">${esc(i.denomination)}</h1><p class="sub">${esc([i.issuer||cname(i.country),yearSpan(i)].filter(Boolean).join(' · '))}</p></div><div class="actions"><button class="btn" data-act="open" data-id="${esc(i.id)}">${ic('coin',16)} La fiche</button>${v?'':`<button class="btn" data-act="wikiOpen" data-id="${esc(i.id)}">${ic('search',16)} Chercher une source</button><button class="btn primary" data-act="storyEdit" data-id="${esc(i.id)}">${ic('edit',16)} ${i.story?'Modifier le récit':'Écrire le récit'}</button>`}</div></header>
  <div class="rcgrid"><div>${box('L’objet',i.type==='note'?'note':'coin',`<p class="lede">${esc(ledeOf(i))}</p>${reignNote(i)}${photoHTML(i)}`)}
  ${i.story&&!priv.has('story')?box('Son récit','pen',`<div class="md">${md(i.story)}</div>`):''}${i.anecdote?box('Anecdote','book',`<p>${esc(i.anecdote).replace(/\n/g,'<br>')}</p><p class="muted small">${i.anecdoteSrc?'Source : '+esc(i.anecdoteSrc):'Source non précisée, à vérifier'}</p>`):''}
- ${src.length?box('Sources jointes','book',src.map(s=>`<article class="wk"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p><p class="muted small">Extrait de <a class="link" href="${esc(wikiURL(s.title))}" target="_blank" rel="noopener noreferrer">Wikipédia</a> et ses contributeurs, <a class="link" href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>, consulté le ${esc(dateFR(s.d))}.${v?'':` <button class="x" data-act="srcDel" data-id="${i.id}" data-k="${s.id}" aria-label="Retirer">${ic('trash',14)}</button>`}</p></article>`).join('')):''}
+ ${src.length?box('Sources jointes','book',src.map(s=>`<article class="wk"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p><p class="muted small">Extrait de <a class="link" href="${esc(wikiURL(s.title))}" target="_blank" rel="noopener noreferrer">Wikipédia</a> et ses contributeurs, <a class="link" href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>, consulté le ${esc(dateFR(s.d))}.${v?'':` <button class="x" data-act="srcDel" data-id="${esc(i.id)}" data-k="${esc(s.id)}" aria-label="Retirer">${ic('trash',14)}</button>`}</p></article>`).join('')):''}
  ${box('Le voyage','pin',tripHTML(i))}
- ${rel.length?box('Dans votre collection, la même époque','grid',`<div class="nbmini rel">${rel.map(x=>`<button data-act="rcGo" data-id="${x.id}"><span class="mini">${thumb(x,24)}</span><span class="small">${esc(x.denomination)}<br><span class="muted">${esc(subtitle(x))}</span></span></button>`).join('')}</div>`):''}</div>
+ ${rel.length?box('Dans votre collection, la même époque','grid',`<div class="nbmini rel">${rel.map(x=>`<button data-act="rcGo" data-id="${esc(x.id)}"><span class="mini">${thumb(x,24)}</span><span class="small">${esc(x.denomination)}<br><span class="muted">${esc(subtitle(x))}</span></span></button>`).join('')}</div>`):''}</div>
  <div>${box('Le monde d’alors','clock',eventsHTML(i),'repères')}
  <section class="panel glass rc" id="rcpol" hidden><h2>${ic('globe',18)} Le territoire d’alors</h2><div class="map glass mini" id="rcmap"></div><p id="rcpt" style="margin-top:8px"></p>${EMP_CREDIT}</section>
  ${dec.some(d=>d.t||d.x)||mk?box('Lire la légende','search',`${mk?`<p>Lettre d’atelier <b>${esc(mk)}</b></p>`:''}${dec.some(d=>d.t||d.x)?decodeHTML(dec):''}`,'repères'):''}
  ${box('Que valait-elle ?','chart',worthHTML(i),'ordres de grandeur')}${box('Sa famille','graph',famHTML(i),'repères')}
+ ${cityOf(i)?box('Sa cité','globe',`<p><b>${esc(cityOf(i).n)}</b> : ${esc(cityOf(i).t)} ${wikiA(cityOf(i).w)}</p>`,'repères'):''}
+ ${refsOf(i).length?box('Catalogues en ligne','book',`<ul class="evl">${refsOf(i).map(r=>`<li><time>${esc(r.ref)}</time><span><a class="link" href="${esc(r.u)}" target="_blank" rel="noopener noreferrer">${esc(r.n)}</a></span></li>`).join('')}</ul>`):''}
  ${h?box('Son trésor','book',`<p><b>${esc(h.n)}</b> : ${esc(h.t)}. Découvert en ${h.f}. ${wikiA(h.w)}</p>`):''}</div></div>`;
 }
 EXT.views.recit=()=>viewRecit();
@@ -185,18 +220,18 @@ EXT.after.recit=async()=>{
 /* ---------- section dans la fiche ---------- */
 EXT.detail.unshift(i=>{
  if(!isOn('histoire'))return'';const r=rulerOf(i),e=eventsFor(i,3),l=ledeOf(i);if(!l&&!e.length&&!i.story)return'';
- return `<section class="hsd"><h3>Histoire</h3>${l?`<p class="small">${esc(l)}</p>`:''}${e.length?`<p class="small muted">Vers la même époque : ${e.map(x=>esc(x.n)+(x.b>x.a?` (${esc(fmtYear(x.a))}–${esc(fmtYear(x.b))})`:` (${esc(fmtYear(x.a))})`)).join(' ; ')}.</p>`:''}<p><button class="btn sm" data-act="rcGo" data-id="${i.id}">${ic('book',15)} Lire son histoire</button></p></section>`;
+ return `<section class="hsd"><h3>Histoire</h3>${l?`<p class="small">${esc(l)}</p>`:''}${e.length?`<p class="small muted">Vers la même époque : ${e.map(x=>esc(x.n)+(x.b>x.a?` (${esc(fmtYear(x.a))}–${esc(fmtYear(x.b))})`:` (${esc(fmtYear(x.a))})`)).join(' ; ')}.</p>`:''}<p><button class="btn sm" data-act="rcGo" data-id="${esc(i.id)}">${ic('book',15)} Lire son histoire</button></p></section>`;
 });
 
 /* ---------- onglets ---------- */
 const HS_TABS=[['recits','Récits'],['frise','Frise'],['gens','Personnages'],['familles','Familles'],['parcours','Parcours'],['tresors','Trésors'],['decodeur','Décodeur']];
-const miniBtn=i=>`<button data-act="rcGo" data-id="${i.id}" title="${esc(i.denomination)}"><span class="mini">${thumb(i,22)}</span><span class="small">${esc(i.denomination)}${hasYear(i)?`<br><span class="muted">${esc(yearSpan(i))}</span>`:''}</span></button>`;
+const miniBtn=i=>`<button data-act="rcGo" data-id="${esc(i.id)}" title="${esc(i.denomination)}"><span class="mini">${thumb(i,22)}</span><span class="small">${esc(i.denomination)}${hasYear(i)?`<br><span class="muted">${esc(yearSpan(i))}</span>`:''}</span></button>`;
 const minis=(l,n=8)=>`<div class="nbmini rel">${l.slice(0,n).map(miniBtn).join('')}</div>${l.length>n?`<p class="muted small">et ${l.length-n} de plus</p>`:''}`;
 const hsOwned=()=>pool().filter(i=>i.status!=='wish');
 function hsRecits(L){
  const score=i=>(i.story?4:0)+(i.anecdote?2:0)+srcList(i).length+(tripOf(i).length?1:0)+((i.pins||[]).length?1:0),q=norm(HS.q),l=L.filter(i=>!q||searchText(i).includes(q)).sort((a,b)=>score(b)-score(a)||(hasYear(a)?+a.year:1e9)-(hasYear(b)?+b.year:1e9)),done=L.filter(i=>score(i)).length;
  return `<p class="muted">${pl(done,'fiche a','fiches ont')} déjà un récit, une anecdote, un voyage ou une source. Les autres affichent des repères automatiques.</p><input class="hsq" data-in="hsq" value="${esc(HS.q)}" placeholder="Filtrer…" aria-label="Filtrer les récits">
- <div class="hsl">${l.slice(0,120).map(i=>`<button class="panel glass hsc" data-act="rcGo" data-id="${i.id}"><span class="mini">${thumb(i,30)}</span><span><b>${esc(i.denomination)}</b><small class="muted">${esc(subtitle(i))}</small><small>${esc(i.story?cutTxt(i.story.replace(/[#*_>`]/g,''),110):i.anecdote?cutTxt(i.anecdote,110):ledeOf(i))}</small></span></button>`).join('')}</div>${l.length>120?'<p class="muted small">Les 120 premières sont affichées : utilisez le filtre.</p>':''}`;
+ <div class="hsl">${l.slice(0,120).map(i=>`<button class="panel glass hsc" data-act="rcGo" data-id="${esc(i.id)}"><span class="mini">${thumb(i,30)}</span><span><b>${esc(i.denomination)}</b><small class="muted">${esc(subtitle(i))}</small><small>${esc(i.story?cutTxt(i.story.replace(/[#*_>`]/g,''),110):i.anecdote?cutTxt(i.anecdote,110):ledeOf(i))}</small></span></button>`).join('')}</div>${l.length>120?'<p class="muted small">Les 120 premières sont affichées : utilisez le filtre.</p>':''}`;
 }
 function hsFrise(L){
  const p=PERIODS.find(x=>x[0]===HS.era),its=L.filter(hasYear),zs=new Set(its.map(i=>i.country).filter(Boolean));if(its.some(isRoman))zs.add('R');
@@ -241,7 +276,8 @@ function hsTresors(L){
 }
 function decResults(){const l=HS.dec.trim()?decodeLegend(HS.dec,HS.decEra):[];return l.length?decodeHTML(l):'<p class="muted">Le résultat apparaît ici. Exemples : <code>IMP CAES NERVA TRAIAN AVG GERM P M</code>, <code>LVD XIIII D G FR ET NAV REX</code>, <code>E PLURIBUS UNUM</code>.</p>'}
 const hsDecodeur=()=>`<div class="cols"><section class="panel glass"><h2>Légende</h2><p class="muted small">Recopiez le texte gravé ; points et séparateurs sont ignorés, U et V se valent.</p><textarea data-in="hsdec" rows="3" aria-label="Légende à décoder">${esc(HS.dec)}</textarea><div class="seg" style="margin:10px 0">${[['','Toutes'],['R','Romaine'],['F','Royale et moderne']].map(([k,n])=>`<button class="${HS.decEra===k?'on':''}" data-act="hsDecEra" data-v="${k}">${n}</button>`).join('')}</div><div id="decout">${decResults()}</div></section>
- <section class="panel glass"><h2>Date</h2><p class="muted small">« An 12 », « MDCCLXXXIX », 1335 (Hégire), 2510 (bouddhique)…</p><input data-in="hsdate" aria-label="Date à convertir" placeholder="An 12"><div id="dateout" style="margin-top:10px"></div><h2 style="margin-top:22px">Lettres d’atelier</h2>${H_MINTMARKS.filter(m=>Object.keys(m.l).length>1).map(m=>`<details><summary>${esc(cname(m.z))}, ${m.a}${m.b===9999?' à nos jours':' à '+m.b}</summary><div class="chips">${Object.entries(m.l).map(([k,n])=>`<span class="chip"><b>${esc(k)}</b> ${esc(n)}</span>`).join('')}</div></details>`).join('')}<p class="muted small">Attributions courantes : certaines lettres ont changé de ville au cours du temps. À confirmer dans un catalogue.</p></section></div>`;
+ <section class="panel glass"><h2>Date</h2><p class="muted small">« An 12 », « MDCCLXXXIX », 1335 (Hégire), 2510 (bouddhique)…</p><input data-in="hsdate" aria-label="Date à convertir" placeholder="An 12"><div id="dateout" style="margin-top:10px"></div>
+ <h2 style="margin-top:22px">Exergue romain</h2><p class="muted small">Marque d’atelier des monnaies du Bas-Empire, sous le revers : préfixe, atelier, officine.</p><input data-in="hsmint" aria-label="Marque d’exergue" placeholder="PLG, TRP, SMANTB, CONOB…"><div id="mintout" style="margin-top:10px"></div><h2 style="margin-top:22px">Lettres d’atelier</h2>${H_MINTMARKS.filter(m=>Object.keys(m.l).length>1).map(m=>`<details><summary>${esc(cname(m.z))}, ${m.a}${m.b===9999?' à nos jours':' à '+m.b}</summary><div class="chips">${Object.entries(m.l).map(([k,n])=>`<span class="chip"><b>${esc(k)}</b> ${esc(n)}</span>`).join('')}</div></details>`).join('')}<details><summary>Ateliers du Bas-Empire (exergue)</summary><div class="chips">${H_RMINT.map(([c,n,l])=>`<span class="chip"><b>${esc(c.split('|')[0])}</b> ${esc(n)} <span class="muted">(${esc(l)})</span></span>`).join('')}</div></details><p class="muted small">Attributions courantes : certaines lettres ont changé de ville au cours du temps. À confirmer dans un catalogue (RIC pour l’Empire romain).</p></section></div>`;
 function viewHistoire(){
  const L=hsOwned();
  return `<header class="head"><div><h1>Histoire</h1><p class="sub">D’où viennent vos pièces et billets, qui les a émis, ce qui se passait alors.</p></div></header><div class="toolbar"><div class="seg hstabs">${HS_TABS.map(([k,n])=>`<button class="${HS.tab===k?'on':''}" data-act="hsTab" data-v="${k}">${n}</button>`).join('')}</div></div>
@@ -282,6 +318,6 @@ Object.assign(SUBMIT,{
 Object.assign(CH,{hsEra:t=>{HS.era=t.value;render()},hsAll:t=>{HS.all=t.checked;render()}});
 const hsFilter=debounce(()=>{if(view!=='histoire'||HS.tab!=='recits')return;render();const e=$('.hsq');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},250);
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.in;
- if(k==='hsdec'){HS.dec=e.target.value;$('#decout').innerHTML=decResults()}else if(k==='hsdate')$('#dateout').innerHTML=datesHTML(e.target.value);else if(k==='hsq'){HS.q=e.target.value;hsFilter()}});
+ if(k==='hsdec'){HS.dec=e.target.value;$('#decout').innerHTML=decResults()}else if(k==='hsdate')$('#dateout').innerHTML=datesHTML(e.target.value);else if(k==='hsmint'){const r=romanMint(e.target.value);$('#mintout').innerHTML=e.target.value.trim()?r?`<p><b>${esc(r.city)}</b> (${esc(r.lat)})${r.off?`, ${esc(offTxt(r.off))}`:''}</p>`:'<p class="muted small">Marque non reconnue.</p>':''}else if(k==='hsq'){HS.q=e.target.value;hsFilter()}});
 homeWidget({id:'onthisera',title:'Une pièce, une époque',icon:'book',link:()=>`<button class="btn sm" data-act="nav" data-v="histoire">Histoire</button>`,when:()=>isOn('histoire')&&hsOwned().some(i=>eventsFor(i,1).length),body:()=>{
  const l=hsOwned().filter(i=>eventsFor(i,1).length),i=l[Math.floor(Date.now()/864e5)%l.length];return `<p class="lede" style="font-size:15px">${esc(ledeOf(i))}</p>${eventsHTML(i)}${minis([i])}`}});

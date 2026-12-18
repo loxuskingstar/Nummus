@@ -240,9 +240,12 @@ def _upsert(c, uid: str, it: dict) -> dict | None:
                 c.execute("DELETE FROM conflicts WHERE user_id=? AND seq<=(SELECT seq FROM conflicts WHERE user_id=? "
                           "ORDER BY seq DESC LIMIT 1 OFFSET ?)", (uid, uid, MAX_CONFLICTS))
                 clash = {"seq": cur.lastrowid, "id": it["id"]}
+    data = json.dumps(it, ensure_ascii=False)
+    if len(data.encode()) > config.MAX_ITEM_BYTES:
+        raise HTTPException(413, f"Fiche {it['id']} trop volumineuse (les photos doivent être envoyées à part)")
     c.execute("INSERT INTO items(user_id,id,data,updated) VALUES(?,?,?,?) "
               "ON CONFLICT(user_id,id) DO UPDATE SET data=excluded.data, updated=excluded.updated",
-              (uid, it["id"], json.dumps(it, ensure_ascii=False), time.time()))
+              (uid, it["id"], data, time.time()))
     return clash
 
 

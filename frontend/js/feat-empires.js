@@ -24,10 +24,14 @@ async function empFeats(y){
 function inRing(r,x,y){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[a,b]=r[i],[d,e]=r[j];if((b>y)!==(e>y)&&x<(d-a)*(y-b)/(e-b)+a)c=!c}return c}
 const inGeom=(g,x,y)=>(g.type==='MultiPolygon'?g.coordinates:[g.coordinates]).some(p=>inRing(p[0],x,y)&&!p.slice(1).some(h=>inRing(h,x,y)));
 const flatArea=g=>(g.type==='MultiPolygon'?g.coordinates:[g.coordinates]).reduce((s,p)=>s+Math.abs(p[0].reduce((t,[a,b],i,r)=>{const[d,e]=r[(i+1)%r.length];return t+a*e-d*b},0))/2,0);
+/* surface et boîte englobante calculées une fois par territoire (les tranches restent en cache) */
+const geoInfo=f=>f._g||(f._g={ar:flatArea(f.geometry),bb:(()=>{let x0=180,y0=90,x1=-180,y1=-90;(f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[f.geometry.coordinates]).forEach(p=>p[0].forEach(([x,y])=>{if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}));return[x0,y0,x1,y1]})()});
+const hitF=(f,x,y)=>{const b=geoInfo(f).bb;return x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]&&inGeom(f.geometry,x,y)};
+const smallest=(l,x,y)=>l.filter(p=>hitF(p.f,x,y)).sort((a,b)=>geoInfo(a.f).ar-geoInfo(b.f).ar)[0];
 const empMid=i=>empClamp(!isEmpty(i.yearEnd)&&+i.yearEnd>+i.year?(+i.year + +i.yearEnd)/2:+i.year);
 /* position d'une fiche : atelier connu, sinon centre du pays actuel */
 async function empPlace(it){
- const m=it.mint&&typeof mintPlace==='function'&&mintPlace(markCity(it)||it.mint);if(m)return{lat:m.lat,lon:m.lon,name:m.name,ok:true};
+ const mc=markCity(it)||it.mint,m=mc&&typeof mintPlace==='function'&&mintPlace(mc);if(m)return{lat:m.lat,lon:m.lon,name:m.name,ok:true};
  if(!it.country)return null;
  const f=(await loadWorld()).find(x=>x.code===it.country);if(!f)return null;const c=bestCentroid(f);return{lon:c[0],lat:c[1],name:cname(it.country),ok:false};
 }
@@ -38,7 +42,7 @@ async function polityOf(it){
  if(!hit&&is)hit=fs.find(p=>norm(p.n)===is||norm(p.en)===is);
  if(hit)return{...hit,y,why:'d’après l’émetteur'};
  const pt=await empPlace(it);if(!pt)return null;
- hit=fs.filter(p=>inGeom(p.f.geometry,pt.lon,pt.lat)).sort((a,b)=>flatArea(a.f.geometry)-flatArea(b.f.geometry))[0];
+ hit=smallest(fs,pt.lon,pt.lat);
  return hit?{...hit,y,pt,why:pt.ok?`d’après l’atelier (${pt.name})`:`d’après le centre du pays actuel (${pt.name})`}:null;
 }
 const empColor=i=>`hsl(${(i*137.5)%360} 32% ${document.documentElement.dataset.theme==='light'?70:34}%)`;
@@ -62,7 +66,7 @@ async function empMap(el,o){
  const tip=d3.select(el).append('div').attr('class','tip').style('display','none'),hide=()=>tip.style('display','none');
  const show=(e,t)=>{const r=el.getBoundingClientRect();tip.html(t).style('display','block');const tw=tip.node().offsetWidth;let x=e.clientX-r.left+14;if(x+tw>r.width-6)x=e.clientX-r.left-tw-14;tip.style('left',Math.max(4,x)+'px').style('top',Math.max(4,e.clientY-r.top-10)+'px')};
  const wp=d3.geoPath(proj);g.selectAll('path.base').data(world).join('path').attr('class','base').attr('d',wp);
- fs.sort((a,b)=>flatArea(b.f.geometry)-flatArea(a.f.geometry));
+ fs.sort((a,b)=>geoInfo(b.f).ar-geoInfo(a.f).ar);
  g.selectAll('path.emp').data(fs).join('path').attr('class',p=>'emp'+(o.sel===p.i?' sel':'')+(o.has&&o.has.has(p.i)?' has':'')).attr('d',p=>path(p.f.geometry)).style('fill',p=>empColor(p.i))
   .on('mousemove',(e,p)=>show(e,`<b>${esc(p.n)}</b>${o.has&&o.has.get(p.i)?`<br>${pl(o.has.get(p.i),'entrée','entrées')}`:''}`)).on('mouseleave',hide).on('click',(e,p)=>o.onClick&&o.onClick(p));
  const xy=p=>proj([p.lon,p.lat]);
@@ -100,13 +104,13 @@ async function empDraw(){
  await Promise.all(its.map(async i=>{const p=await empPlace(i).catch(()=>null);if(!p)return;const k=p.name+p.ok,o=by.get(k)||by.set(k,{...p,items:[]}).get(k);o.items.push(i);pos.set(i.id,p)}));
  const fs0=await empFeats(empClamp(y)).catch(()=>[]);if(run!==EMP.run||!el.isConnected)return;
  const inP=new Map(),lost=[];
- its.forEach(i=>{const is=norm(i.issuer).replace(/\s*\(.*$/,''),p=pos.get(i.id);const f=(is&&fs0.find(x=>norm(x.n)===is||norm(x.en)===is))||(p&&fs0.filter(x=>inGeom(x.f.geometry,p.lon,p.lat)).sort((a,b)=>flatArea(a.f.geometry)-flatArea(b.f.geometry))[0]);if(f)(inP.get(f.i)||inP.set(f.i,{p:f,items:[]}).get(f.i)).items.push(i);else lost.push(i)});
+ its.forEach(i=>{const is=norm(i.issuer).replace(/\s*\(.*$/,''),p=pos.get(i.id);const f=(is&&fs0.find(x=>norm(x.n)===is||norm(x.en)===is))||(p&&smallest(fs0,p.lon,p.lat));if(f)(inP.get(f.i)||inP.set(f.i,{p:f,items:[]}).get(f.i)).items.push(i);else lost.push(i)});
  const points=[...by.values()].map(p=>({...p,count:p.items.length,tip:`<b>${esc(p.name)}</b>${p.ok?'':' <span style="opacity:.7">(centre du pays actuel)</span>'}<br>${p.items.slice(0,6).map(i=>esc(i.denomination+' · '+yearSpan(i))).join('<br>')}${p.items.length>6?`<br>+ ${p.items.length-6}`:''}`,go:()=>{const h=[...inP.values()].find(x=>x.items.includes(p.items[0]));if(h){EMP.sel=h.p.i;empDraw()}}}));
  const fs=await empMap(el,{y,keep:true,sel:EMP.sel,has:new Map([...inP].map(([k,v])=>[k,v.items.length])),points,onClick:p=>{EMP.sel=EMP.sel===p.i?null:p.i;empDraw()}});
  if(fs&&run===EMP.run)empPanel(fs,inP,lost);
 }
 function empPanel(fs,inP,lost){
- const el=$('#emppanel');if(!el)return;const s=fs.find(p=>p.i===EMP.sel),list=i=>`<div class="row" data-act="open" data-id="${i.id}" tabindex="0"><span class="mini">${thumb(i,18)}</span><span><b>${esc(i.denomination)}</b><br><small class="muted">${esc([i.ruler||i.issuer,yearSpan(i)].filter(Boolean).join(', '))}</small></span><span></span></div>`;
+ const el=$('#emppanel');if(!el)return;const s=fs.find(p=>p.i===EMP.sel),list=i=>`<div class="row" data-act="open" data-id="${esc(i.id)}" tabindex="0"><span class="mini">${thumb(i,18)}</span><span><b>${esc(i.denomination)}</b><br><small class="muted">${esc([i.ruler||i.issuer,yearSpan(i)].filter(Boolean).join(', '))}</small></span><span></span></div>`;
  if(s){const its=(inP.get(s.i)||{items:[]}).items;
   el.innerHTML=`<div class="mhead" style="margin-bottom:6px"><h2>${esc(s.n)}</h2><button class="x" data-act="empClear" aria-label="Retour">${ic('x',20)}</button></div><p class="muted small">Dans ces limites de ${esc(fmtYear(s.a))} à ${esc(fmtYear(s.b))}.</p>${s.wp||s.en?`<p style="margin:8px 0"><a class="btn sm" target="_blank" rel="noopener noreferrer" href="${esc(s.wp?wikiURL(s.wp):'https://www.wikidata.org/wiki/'+s.wd)}">${ic('book',14)} ${s.wp?'Wikipédia':'Wikidata'}</a></p>`:''}<div class="plist">${its.map(list).join('')||'<p class="muted">Aucune pièce de votre collection sur cette période.</p>'}</div>`;return}
  const l=[...inP.values()].sort((a,b)=>b.items.length-a.items.length),n=l.reduce((s,x)=>s+x.items.length,0);
@@ -133,7 +137,7 @@ const TRIP_K={metal:'Origine du métal',mint:'Frappe ou impression',use:'Circula
 const tripOf=it=>(Array.isArray(it.journey)?it.journey:[]).filter(s=>isFinite(s.lat)&&isFinite(s.lon)&&!isEmpty(s.lat));
 /* étapes connues d'ailleurs : atelier placé, trésor reconnu */
 function tripAuto(it){
- const out=[],has=k=>(it.journey||[]).some(s=>s.k===k),m=it.mint&&mintPlace(markCity(it)||it.mint),h=hoardOf(it);
+ const out=[],has=k=>(it.journey||[]).some(s=>s.k===k),m=(markCity(it)||it.mint)&&mintPlace(markCity(it)||it.mint),h=hoardOf(it);
  if(m&&!has('mint'))out.push({k:'mint',p:m.name,lat:m.lat,lon:m.lon,y:it.year??'',sure:true,auto:true});
  if(h&&!has('find'))out.push({k:'find',p:h.n,lat:h.lat,lon:h.lon,y:h.f,sure:true,auto:true});
  return out;
@@ -142,8 +146,8 @@ const TRIP_ORD=Object.keys(TRIP_K);
 const tripAll=it=>[...tripOf(it),...tripAuto(it)].sort((a,b)=>TRIP_ORD.indexOf(a.k)-TRIP_ORD.indexOf(b.k)||(+a.y||0)-(+b.y||0));
 function tripHTML(it){
  const l=tripAll(it),v=vit(),priv=v&&privateKeys().has('findspot'),s=priv?l.filter(x=>x.k!=='find'&&x.k!=='bury'&&x.k!=='home'):l;
- return `${s.length?`<div class="map glass mini tripmap" id="tripmap"></div><ol class="trip-l">${s.map(x=>`<li><b>${esc(TRIP_K[x.k]||x.k)}</b> : ${esc(x.p)}${isEmpty(x.y)?'':` (${esc(fmtYear(x.y))})`} ${x.sure?'':'<span class="chip">supposé</span>'}${x.auto?' <span class="muted small">déduit de la fiche</span>':''}${x.n?`<br><span class="muted small">${esc(x.n)}</span>`:''}${v||x.auto?'':` <button class="x" data-act="tripDel" data-id="${it.id}" data-k="${x.id}" aria-label="Supprimer l’étape">${ic('trash',14)}</button>`}</li>`).join('')}</ol>`:'<p class="muted">Aucune étape pour l’instant. Renseignez l’atelier, ou ajoutez les lieux que vous connaissez.</p>'}
- ${v?'':`<button class="btn sm" data-act="tripAdd" data-id="${it.id}">${ic('plus',14)} Ajouter une étape</button>`}`;
+ return `${s.length?`<div class="map glass mini tripmap" id="tripmap"></div><ol class="trip-l">${s.map(x=>`<li><b>${esc(TRIP_K[x.k]||x.k)}</b> : ${esc(x.p)}${isEmpty(x.y)?'':` (${esc(fmtYear(x.y))})`} ${x.sure?'':'<span class="chip">supposé</span>'}${x.auto?' <span class="muted small">déduit de la fiche</span>':''}${x.n?`<br><span class="muted small">${esc(x.n)}</span>`:''}${v||x.auto?'':` <button class="x" data-act="tripDel" data-id="${esc(it.id)}" data-k="${esc(x.id)}" aria-label="Supprimer l’étape">${ic('trash',14)}</button>`}</li>`).join('')}</ol>`:'<p class="muted">Aucune étape pour l’instant. Renseignez l’atelier, ou ajoutez les lieux que vous connaissez.</p>'}
+ ${v?'':`<button class="btn sm" data-act="tripAdd" data-id="${esc(it.id)}">${ic('plus',14)} Ajouter une étape</button>`}`;
 }
 function tripDraw(it){
  const el=$('#tripmap');if(!el)return;const l=tripAll(it).filter(x=>!(vit()&&privateKeys().has('findspot')&&['find','bury','home'].includes(x.k)));

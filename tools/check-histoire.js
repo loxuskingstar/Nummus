@@ -1,9 +1,10 @@
-// Vérifie que les pages Wikipédia citées par frontend/js/data-histoire.js existent (et signale les redirections).
+// Vérifie que les pages Wikipédia citées par frontend/js/data-histoire.js, data-antique.js et data-royal.js existent (et signale les redirections).
 // node tools/check-histoire.js [--extraits]   : avec --extraits, affiche l'introduction des pages de trésors, pour relecture.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ctx = vm.createContext({ rulerOf: () => null, hasYear: () => false, norm: (s) => s, cname: (c) => c, isEmpty: (v) => v == null });
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'js', 'data-histoire.js'), 'utf8') + ';var D={H_EVENTS,H_RULERS,H_PAGE,H_FAMILIES,H_UNIONS,H_HOARDS,H_REGIMES};', ctx);
-const D = ctx.D, pages = [...new Set([...D.H_EVENTS, ...D.H_FAMILIES, ...D.H_UNIONS, ...D.H_HOARDS].map((x) => x.w).filter((w) => !w.startsWith('en:')).concat(D.H_RULERS.map((r) => D.H_PAGE[r.n] || r.n.replace(/’/g, "'")), D.H_REGIMES.map((r) => r[0])))];
+const src = ['data-histoire.js', 'data-antique.js', 'data-royal.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'frontend', 'js', f), 'utf8')).join('\n;');
+vm.runInContext(src + ';var D={H_EVENTS,H_RULERS,H_PAGE,H_FAMILIES,H_UNIONS,H_HOARDS,H_REGIMES,H_CITIES};', ctx);
+const D = ctx.D, pages = [...new Set([...D.H_EVENTS, ...D.H_FAMILIES, ...D.H_UNIONS, ...D.H_HOARDS, ...D.H_CITIES].map((x) => x.w).filter((w) => !w.startsWith('en:')).concat(D.H_RULERS.map((r) => D.H_PAGE[r.n] || r.n.replace(/’/g, "'")), D.H_REGIMES.map((r) => r[0])))];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function api(params) {
   for (;;) {

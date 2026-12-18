@@ -105,7 +105,8 @@ function RestAdapter(base){
    list:uid=>j('GET',u(uid)+'/items'),
    get:(uid,id)=>j('GET',`${u(uid)}/items/${encodeURIComponent(id)}`),
    put:(uid,it)=>j('PUT',`${u(uid)}/items/${encodeURIComponent(it.id)}`,it),
-   bulkPut:(uid,l)=>j('POST',u(uid)+'/items/bulk',{items:l}),
+   /* par paquets de 200 : un gros import ne fait pas une requête géante, et le serveur borne la taille des requêtes */
+   async bulkPut(uid,l){let out=null;for(let k=0;k<l.length;k+=200){const r=await j('POST',u(uid)+'/items/bulk',{items:l.slice(k,k+200)});if(r&&r.conflicts)(out=out||{conflicts:[]}).conflicts.push(...r.conflicts)}return out},
    delete:(uid,id)=>j('DELETE',`${u(uid)}/items/${encodeURIComponent(id)}`),
    bulkDelete:(uid,ids)=>j('POST',u(uid)+'/items/bulk-delete',{ids}),
    clear:uid=>j('DELETE',u(uid)+'/items'),
@@ -176,7 +177,22 @@ async function normalizeItemImages(user,it){
  return ch;
 }
 /* ---------- import / export (indépendant de l'adaptateur) ---------- */
-const sanitizeItem=it=>{const o={...it};delete o.userId;delete o._rev;delete o._base;o.id=o.id||uid();o.type=o.type==='note'?'note':'coin';o.status=o.status==='wish'?'wish':'owned';o.created=o.created||Date.now();return o};
+/* fiche venue d'un fichier (import, WebDAV) : identifiant sûr, miniature embarquée seulement (pas d'image externe qui
+   pisterait l'ouverture), structures du module Histoire vérifiées et bornées */
+const SAFE_ID=/^[A-Za-z0-9_.:-]{1,128}$/;
+const safeId=v=>SAFE_ID.test(String(v??''))?String(v):uid();
+const numIn=(v,a,b)=>{if(v===''||v==null)return null;v=+v;return isFinite(v)&&v>=a&&v<=b?v:null};
+const objList=(v,f)=>Array.isArray(v)?v.filter(x=>x&&typeof x==='object').slice(0,500).map(f).filter(Boolean):[];
+const strCut=(v,n)=>String(v??'').slice(0,n);
+const sanitizeItem=it=>{
+ const o={...it};delete o.userId;delete o._rev;delete o._base;
+ o.id=safeId(o.id);o.type=o.type==='note'?'note':'coin';o.status=o.status==='wish'?'wish':'owned';o.created=+o.created||Date.now();
+ if(o.cover&&!/^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/.test(String(o.cover)))o.cover='';
+ if('pins' in o)o.pins=objList(o.pins,p=>{const x=numIn(p.x,0,100),y=numIn(p.y,0,100);return x===null||y===null?null:{id:safeId(p.id),m:strCut(p.m,128),x,y,t:strCut(p.t,300)}});
+ if('journey' in o)o.journey=objList(o.journey,s=>{const la=numIn(s.lat,-90,90),lo=numIn(s.lon,-180,180),y=numIn(s.y,-5000,3000);return la===null||lo===null?null:{id:safeId(s.id),k:strCut(s.k,20),p:strCut(s.p,200),lat:la,lon:lo,y:y===null?'':y,sure:!!s.sure,n:strCut(s.n,500)}});
+ if('sources' in o)o.sources=objList(o.sources,s=>s.title?{id:safeId(s.id),title:strCut(s.title,300),text:strCut(s.text,4000),d:+s.d||Date.now()}:null);
+ return o;
+};
 const DataIO={
  async export(uid){
   const items=await Store.items.list(uid).catch(()=>state.items);

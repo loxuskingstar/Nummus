@@ -141,6 +141,7 @@ const BUILTIN=[
  F('overstruck','Surfrappe sur (type de la pièce d’origine)','text',{group:'Références'}),
  F('symbols','Symboles, monogrammes, différents','text',{group:'Références',ph:'☧, ⚓, Λ, étoile…'}),
  F('mint','Atelier monétaire','text',CO),
+ F('exergue','Exergue (marque d’atelier antique)','text',{group:'Caractéristiques',applies:'coin',ph:'PLG, TRP•, SMANTB, CONOB…'}),
  F('metal','Métal / composition','text',{...CO,list:'metals'}),
  F('fineness','Titre (‰)','number',CO),
  F('weight','Poids (g)','number',CO),

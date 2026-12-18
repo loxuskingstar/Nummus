@@ -55,7 +55,7 @@ Le dossier `./data` doit appartenir à l'utilisateur indiqué par `NUMMUS_UID`/`
 | `NUMMUS_WEBDAV_KEEP_WEEKS` | Garde en plus N copies hebdomadaires tournantes sur le WebDAV (défaut 0). |
 | `NUMMUS_TRUST_PROXY` | Nombre de proxys inverses devant le serveur (en général `1`) : la limite de 10 mots de passe erronés en 5 minutes (réponse 429) utilise alors `X-Forwarded-For`, lu à partir de la droite. |
 
-Autres réglages (facultatifs, voir `backend/app/config.py`) : `NUMMUS_PRICES_URL`, `NUMMUS_FX_URL`, `NUMMUS_PRICES_TTL`, `NUMMUS_MAX_IMAGE_MB`.
+Autres réglages (facultatifs, voir `backend/app/config.py`) : `NUMMUS_PRICES_URL`, `NUMMUS_FX_URL`, `NUMMUS_PRICES_TTL`, `NUMMUS_MAX_IMAGE_MB`, `NUMMUS_MAX_BODY_MB` (taille maximale d’une requête, 64 Mo par défaut), `NUMMUS_MAX_ITEM_KB` (taille maximale d’une fiche hors photos, 2 Mo par défaut).
 
 ## Sécurité : ce qui est (et n'est pas) protégé
 
@@ -133,6 +133,8 @@ nummus.exemple.fr {
 
 (le conteneur Caddy doit être sur le même réseau Docker, ou remplacer `nummus:8000` par `localhost:8080`).
 
+Avec nginx, relever la limite des envois (1 Mo par défaut), sinon photos et imports échouent : `client_max_body_size 64m;`.
+
 ## Développement local (sans Docker)
 
 ```bash
@@ -175,7 +177,9 @@ Frontières historiques (`frontend/vendor/frontieres/`) : [Cliopatria](https://g
 
 ## Fonctions récentes
 
-- **Histoire** (Explorer › Histoire) : pour chaque fiche, une page « récit » qui réunit le souverain et l’époque, des événements de contexte, le territoire d’alors, la légende décodée (latin, abréviations royales, lettres d’atelier), ce que valait la pièce (France depuis 1875, quelques repères romains), sa famille de monnaies et ses unions monétaires, son voyage sur une carte, des repères posés sur la photo, votre propre récit et des extraits de Wikipédia joints avec leur source. Onglets : frise, personnages (souverains, graveurs, figures des billets), familles, parcours guidés, grands trésors et décodeur. Les rapprochements automatiques sont signalés comme tels. Wikipédia n’est interrogée que sur demande, avec les seuls mots cherchés. Les données de référence sont dans `frontend/js/data-histoire.js` ; `node tools/check-histoire.js` vérifie que toutes les pages Wikipédia citées existent.
+- **Histoire** (Explorer › Histoire) : pour chaque fiche, une page « récit » qui réunit le souverain et l’époque, des événements de contexte, le territoire d’alors, la légende décodée (latin, abréviations royales, lettres d’atelier), ce que valait la pièce (France depuis 1875, quelques repères romains), sa famille de monnaies et ses unions monétaires, son voyage sur une carte, des repères posés sur la photo, votre propre récit et des extraits de Wikipédia joints avec leur source. Onglets : frise, personnages (souverains, graveurs, figures des billets), familles, parcours guidés, grands trésors et décodeur. Les rapprochements automatiques sont signalés comme tels. Wikipédia n’est interrogée que sur demande, avec les seuls mots cherchés. Les données de référence sont dans `frontend/js/data-histoire.js`, `data-antique.js` et `data-royal.js` ; `node tools/check-histoire.js` vérifie que toutes les pages Wikipédia citées existent.
+- **Antiquité et monnaies royales** : plus de 110 empereurs, impératrices, rois hellénistiques, souverains byzantins, mérovingiens et capétiens ; légendes grecques (en lettres grecques ou translittérées) ; lecture de l’exergue des monnaies du Bas-Empire (champ « Exergue » : PLG, TRP, SMANTB, CONOB…) qui place la pièce sur son atelier ; cités grecques (Athènes, Corinthe, Syracuse, Massalia…) et monnaies gauloises ; valeur dans le système d’Auguste (en as et en journées de solde) et cours légal en livres tournois de 1726 à 1793 avec sa conversion en francs ; liens vers les catalogues en ligne CRRO (Crawford), RPC, OCRE (RIC) et PELLA (Price) depuis le champ « Référence de catalogue » ; parcours « Le monde grec », « Les ateliers de Constantin » et « La France des ateliers royaux ».
+- **Sauvegardes** : chaque sauvegarde serveur est vérifiée après écriture (`PRAGMA quick_check`) ; l’export JSON et la restauration conservent récits, voyages, repères sur les photos et sources (tests `backend/tests/test_security.py` et `frontend/tests/backup.test.js`). À l’import, les fiches sont assainies : identifiants sûrs, miniatures embarquées seulement, structures bornées.
 - **Atlas historique** (Explorer › Atlas historique) : vos pièces sur la carte politique de leur année, de l’Antiquité à 2024, avec défilement d’année en année. Une pièce est placée à son atelier, sinon au centre de son pays actuel (indiqué comme approximatif).
 - **Connexion par session** (`NUMMUS_AUTH_MODE=session`), changement de mot de passe et déconnexion dans Réglages (le mot de passe modifié est stocké haché dans `data/auth.json`).
 - **Restauration** d'une sauvegarde depuis Réglages (une copie `pre-restore-…` de l'état courant est faite avant) et contrôle d'intégrité de la base.

@@ -36,6 +36,9 @@ FX_URL = os.environ.get("NUMMUS_FX_URL", "https://api.frankfurter.dev/v1/latest?
 PRICES_TTL = int(os.environ.get("NUMMUS_PRICES_TTL", "900"))
 
 MAX_IMAGE_BYTES = int(os.environ.get("NUMMUS_MAX_IMAGE_MB", "25")) * 1024 * 1024
+# Taille maximale d'une requête (les imports sont envoyés par paquets de 200 fiches) et d'une fiche une fois enregistrée.
+MAX_BODY_BYTES = max(int(os.environ.get("NUMMUS_MAX_BODY_MB", "64")) * 1024 * 1024, MAX_IMAGE_BYTES + 1024 * 1024)
+MAX_ITEM_BYTES = int(os.environ.get("NUMMUS_MAX_ITEM_KB", "2048")) * 1024
 
 # Protection contre la force brute sur l'authentification : N échecs en WINDOW secondes => HTTP 429.
 AUTH_MAX_FAILS = int(os.environ.get("NUMMUS_AUTH_MAX_FAILS", "10"))

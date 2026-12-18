@@ -2,7 +2,7 @@
    - code de l'application : réseau d'abord (toujours la dernière version), cache en secours ;
    - bibliothèques (vendor/), icônes : cache d'abord ;
    - API (/api/) : jamais mise en cache par le service worker — le hors ligne des données est géré par la page (feat-offline.js, miroir IndexedDB). */
-const V='nummus-v9';
+const V='nummus-v10';
 /* installation : met en cache la page d'accueil et tous les scripts/styles qu'elle référence, pour que le premier
    rechargement hors ligne fonctionne (sans cela, ce qui a été chargé avant l'activation du worker n'est pas en cache) */
 async function precache(){
