@@ -196,13 +196,14 @@ const crop={src:null,side:null,rot:0,fine:0,ar:2,shape:'none',zoom:1,ox:0,oy:0,d
 const cropAngle=()=>crop.rot+crop.fine;
 /* cadre de découpe dans le canevas S×S : carré, sauf pour un billet (largeur/hauteur = crop.ar) */
 const cropFrame=S=>crop.shape!=='rect'?[S,S]:crop.ar>=1?[S,S/crop.ar]:[S*crop.ar,S];
-function openCropper(side,srcCanvas){
- Object.assign(crop,{src:srcCanvas,idx:side,rot:0,fine:0,ar:noteRatio(formDraft,srcCanvas),shape:formDraft&&formDraft.type==='note'?'rect':'circle',zoom:1,ox:0,oy:0,drag:null});
- openModal2(`<div class="mhead"><div><h2>Cadrer l’image</h2><p class="muted small">Faites glisser pour centrer ${formDraft&&formDraft.type==='note'?'le billet':'la pièce'}, molette ou curseur pour zoomer.</p></div><button class="x" data-act="close2" aria-label="Fermer">${ic('x',22)}</button></div>
+function openCropper(side,srcCanvas,opt={}){
+ Object.assign(crop,{src:srcCanvas,idx:side,done:opt.done||null,rot:0,fine:0,ar:noteRatio(formDraft,srcCanvas),shape:formDraft&&formDraft.type==='note'?'rect':'circle',zoom:1,ox:0,oy:0,drag:null});
+ const found=opt.detect!==false&&typeof autoFrame==='function'&&autoFrame();
+ openModal2(`<div class="mhead"><div><h2>Cadrer l’image</h2><p class="muted small" id="cropHint">${found?`${ic('check',13)} ${formDraft&&formDraft.type==='note'?'Billet détecté':'Pièce détectée'} et cadrée automatiquement : ajustez si besoin.`:`Faites glisser pour centrer ${formDraft&&formDraft.type==='note'?'le billet':'la pièce'}, molette ou curseur pour zoomer.`}</p></div><button class="x" data-act="close2" aria-label="Fermer">${ic('x',22)}</button></div>
  <div class="cropwrap"><canvas id="cropc" width="840" height="840"></canvas></div>
  <div class="actions" style="justify-content:center;margin-top:14px"><div class="seg" id="cropShape">${[['none','Image entière'],['rect','Billet'],['square','Carré'],['circle','Cercle']].map(([v,l])=>`<button data-act="cropShape" data-v="${v}" class="${crop.shape===v?'on':''}">${l}</button>`).join('')}</div>
- <button class="btn sm" data-act="cropRot" data-d="-90" title="Pivoter à gauche">${ic('rotl',16)}</button><button class="btn sm" data-act="cropRot" data-d="90" title="Pivoter à droite">${ic('rotr',16)}</button>
- <label class="chk small" style="min-width:180px">Zoom <input type="range" min="1" max="4" step="0.01" value="1" data-in="cropzoom" id="cropz"></label>
+ <button class="btn sm" data-act="cropAuto" title="Détecter ${formDraft&&formDraft.type==='note'?'le billet':'la pièce'} et cadrer">${ic('target',16)} Auto</button><button class="btn sm" data-act="cropRot" data-d="-90" title="Pivoter à gauche">${ic('rotl',16)}</button><button class="btn sm" data-act="cropRot" data-d="90" title="Pivoter à droite">${ic('rotr',16)}</button>
+ <label class="chk small" style="min-width:180px">Zoom <input type="range" min="1" max="8" step="0.01" value="${crop.zoom}" data-in="cropzoom" id="cropz"></label>
  <label class="chk small" style="min-width:180px">Redresser <input type="range" min="-10" max="10" step="0.1" value="0" data-in="cropfine" id="cropf"></label>
  <label class="chk small" id="cropArL" style="min-width:180px">Format <input type="range" min="0.4" max="3" step="0.01" value="${crop.ar}" data-in="cropar"></label></div>
  <div class="actions end"><button class="btn" data-act="close2">Annuler</button><button class="btn primary" data-act="cropApply">${ic('check',16)} Appliquer</button></div>`);
@@ -210,7 +211,7 @@ function openCropper(side,srcCanvas){
  c.addEventListener('pointerdown',e=>{if(crop.shape==='none')return;c.setPointerCapture(e.pointerId);crop.drag={x:e.clientX,y:e.clientY,ox:crop.ox,oy:crop.oy}});
  c.addEventListener('pointermove',e=>{if(!crop.drag)return;const k=c.width/c.clientWidth;crop.ox=crop.drag.ox+(e.clientX-crop.drag.x)*k;crop.oy=crop.drag.oy+(e.clientY-crop.drag.y)*k;drawCrop()});
  c.addEventListener('pointerup',()=>crop.drag=null);c.addEventListener('pointercancel',()=>crop.drag=null);
- c.addEventListener('wheel',e=>{if(crop.shape==='none')return;e.preventDefault();crop.zoom=Math.min(4,Math.max(1,crop.zoom*(e.deltaY<0?1.08:1/1.08)));$('#cropz').value=crop.zoom;drawCrop()},{passive:false});
+ c.addEventListener('wheel',e=>{if(crop.shape==='none')return;e.preventDefault();crop.zoom=Math.min(8,Math.max(1,crop.zoom*(e.deltaY<0?1.08:1/1.08)));$('#cropz').value=crop.zoom;drawCrop()},{passive:false});
  drawCrop();
 }
 function cropGeom(S){
@@ -226,7 +227,7 @@ function drawCrop(){
  if(crop.shape==='rect'){x.save();x.fillStyle='rgba(0,0,0,.6)';x.beginPath();x.rect(0,0,S,S);x.rect(fx,fy,fw,fh);x.fill('evenodd');x.strokeStyle='rgba(255,255,255,.85)';x.lineWidth=3;x.strokeRect(fx+1.5,fy+1.5,fw-3,fh-3);x.restore()}
  if(crop.shape==='circle'){x.save();x.fillStyle='rgba(0,0,0,.6)';x.beginPath();x.rect(0,0,S,S);x.arc(S/2,S/2,S/2-3,0,Math.PI*2,true);x.fill('evenodd');x.strokeStyle='rgba(255,255,255,.85)';x.lineWidth=3;x.beginPath();x.arc(S/2,S/2,S/2-3,0,Math.PI*2);x.stroke();x.restore()}
  if(crop.shape!=='none'){x.save();x.strokeStyle='rgba(255,255,255,.25)';x.lineWidth=1;for(const t of[1/3,2/3]){x.beginPath();x.moveTo(fx+fw*t,fy);x.lineTo(fx+fw*t,fy+fh);x.moveTo(fx,fy+fh*t);x.lineTo(fx+fw,fy+fh*t);x.stroke()}x.restore()}
- const al=$('#cropArL');if(al)al.hidden=crop.shape!=='rect';
+ const al=$('#cropArL');if(al)al.style.display=crop.shape==='rect'?'':'none';
  $$('#cropShape button').forEach(b=>b.classList.toggle('on',b.dataset.v===crop.shape));
 }
 function exportCrop(){
@@ -246,11 +247,12 @@ async function packCanvas(c,alpha){
  return{blob,cover:coverEnc(scaled(f,COVER_MAX))};
 }
 const roleLabel=(it,r)=>r==='front'?(it.type==='note'?'Recto':'Avers'):r==='back'?(it.type==='note'?'Verso':'Revers'):'Autre';
-function pushDraftImage(r,idx){
+/* x.own : la photo de l'utilisateur remplace une image Numista (le crédit part avec elle) ; x.src/x.cr : origine et crédit */
+function pushDraftImage(r,idx,x={}){
  const it=formDraft,id='im_'+uid();DRAFT.set(id,r.blob);IMGURL.set(id,URL.createObjectURL(r.blob));
- if(idx!=null&&it.imgs[idx]){it.imgs[idx]={...it.imgs[idx],id,_c:r.cover};return}
- const role=!it.imgs.some(m=>m.role==='front')?'front':!it.imgs.some(m=>m.role==='back')?'back':'other';
- it.imgs.push({id,role,_c:r.cover});
+ if(idx!=null&&it.imgs[idx]){const o={...it.imgs[idx],id,_c:r.cover};if(x.own){delete o.src;delete o.cr}it.imgs[idx]=o;return id}
+ const role=x.role||(!it.imgs.some(m=>m.role==='front')?'front':!it.imgs.some(m=>m.role==='back')?'back':'other');
+ it.imgs.push({id,role,_c:r.cover,...(x.src?{src:x.src,cr:x.cr||''}:{})});return id;
 }
 async function addImageFiles(files){
  collectForm();
@@ -259,5 +261,5 @@ async function addImageFiles(files){
 }
 function galleryHTML(it){
  const imgs=it.imgs||[];
- return `<div class="gallery-ed">${imgs.map((m,i)=>`<div class="gslot"><img src="${esc(imgSync(m.id))}" alt=""><select data-ch="imgRole" data-i="${i}" aria-label="Rôle">${['front','back','other'].map(r=>`<option value="${r}" ${m.role===r?'selected':''}>${roleLabel(it,r)}</option>`).join('')}</select><input data-ch="imgCap" data-i="${i}" value="${esc(m.cap||'')}" placeholder="Légende (tranche, facture…)" aria-label="Légende"><div class="actions"><button type="button" class="btn sm" data-act="recrop" data-i="${i}" title="Cadrer / pivoter">${ic('crop',14)}</button><button type="button" class="btn sm" data-act="imgMain" data-i="${i}" title="Image principale">★</button><button type="button" class="btn sm danger" data-act="rmphoto" data-i="${i}" title="Retirer" aria-label="Retirer">${ic('trash',14)}</button></div></div>`).join('')}<label class="gslot add">${ic('plus',24)}<span>Ajouter des photos</span><input type="file" accept="image/*" multiple hidden data-ch="photo"></label></div>`;
+ return `<div class="gallery-ed">${imgs.map((m,i)=>`<div class="gslot${m.src==='numista'?' nm':''}"><img src="${esc(imgSync(m.id))}" alt="">${m.src==='numista'?`<span class="nmbadge" title="${esc(m.cr||'Photo du catalogue Numista')}">Numista</span><button type="button" class="btn sm primary nmrepl" data-act="photoRepl" data-i="${i}">${ic('camera',14)} Ma photo</button>`:''}<select data-ch="imgRole" data-i="${i}" aria-label="Rôle">${['front','back','other'].map(r=>`<option value="${r}" ${m.role===r?'selected':''}>${roleLabel(it,r)}</option>`).join('')}</select><input data-ch="imgCap" data-i="${i}" value="${esc(m.cap||'')}" placeholder="Légende (tranche, facture…)" aria-label="Légende"><div class="actions"><button type="button" class="btn sm" data-act="recrop" data-i="${i}" title="Cadrer / pivoter">${ic('crop',14)}</button><button type="button" class="btn sm" data-act="imgMain" data-i="${i}" title="Image principale">★</button><button type="button" class="btn sm danger" data-act="rmphoto" data-i="${i}" title="Retirer" aria-label="Retirer">${ic('trash',14)}</button></div></div>`).join('')}<button type="button" class="gslot add" data-act="camOpen">${ic('camera',24)}<span>Photographier</span></button><label class="gslot add">${ic('plus',24)}<span>Ajouter des photos</span><input type="file" accept="image/*" multiple hidden data-ch="photo"></label></div>${it.numista&&Integrations.numista.ready()&&['front','back'].some(r=>!imgs.some(m=>m.role===r))?`<p style="margin:6px 0 0"><button type="button" class="btn sm" data-act="nmPics">${ic('image',14)} Compléter avec les photos Numista</button></p>`:''}`;
 }

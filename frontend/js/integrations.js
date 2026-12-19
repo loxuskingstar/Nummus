@@ -9,6 +9,14 @@ const Integrations={
    if(!r.ok)throw new Error(`HTTP ${r.status}`);return r.json();
   },
   getType(id){return this.req(`/types/${encodeURIComponent(id)}?lang=fr`)},
+  /* photo du catalogue : par le serveur (CORS), sinon directement si Numista l'autorise */
+  async picture(url){
+   if(!/^https:\/\/([a-z0-9-]+\.)*numista\.com\//i.test(url||''))throw new Error('adresse refusée');
+   const r=CONFIG.storage==='rest'?await fetch(CONFIG.api.baseUrl+'/numista-image?u='+encodeURIComponent(url)):await fetch(url,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer'});
+   if(!r.ok)throw new Error(`HTTP ${r.status}`);const b=await r.blob();if(!/^image\//.test(b.type))throw new Error('pas une image');return b;
+  },
+  /* crédit d'une face : « © auteur · licence » */
+  credit(s){if(!s)return'';return[s.picture_copyright?'© '+s.picture_copyright:'',s.picture_license_name].filter(Boolean).join(' · ').slice(0,200)||'Numista'},
   async catalogues(){if(!this._cats){const r=await this.req('/catalogues');this._cats=r.catalogues||[]}return this._cats},
   async lookup(it){
    const m=String(it.catalog||'').match(/\b([A-Za-z]{1,8})\s*#?\s*([\w.\-/]+)/);

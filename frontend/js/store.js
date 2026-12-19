@@ -188,6 +188,7 @@ const sanitizeItem=it=>{
  const o={...it};delete o.userId;delete o._rev;delete o._base;
  o.id=safeId(o.id);o.type=o.type==='note'?'note':'coin';o.status=o.status==='wish'?'wish':'owned';o.created=+o.created||Date.now();
  if(o.cover&&!/^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/.test(String(o.cover)))o.cover='';
+ if(Array.isArray(o.imgs))o.imgs=o.imgs.map(m=>{if(!m||typeof m!=='object')return m;const x={...m};if(x.src!=='numista')delete x.src;if('cr' in x)x.cr=strCut(x.cr,200);return x});
  if('pins' in o)o.pins=objList(o.pins,p=>{const x=numIn(p.x,0,100),y=numIn(p.y,0,100);return x===null||y===null?null:{id:safeId(p.id),m:strCut(p.m,128),x,y,t:strCut(p.t,300),...(p.h?{h:strCut(p.h,80)}:{}),...(/^[a-z]{1,12}$/.test(p.c||'')?{c:p.c}:{})}});
  if('journey' in o)o.journey=objList(o.journey,s=>{const la=numIn(s.lat,-90,90),lo=numIn(s.lon,-180,180),y=numIn(s.y,-5000,3000);return la===null||lo===null?null:{id:safeId(s.id),k:strCut(s.k,20),p:strCut(s.p,200),lat:la,lon:lo,y:y===null?'':y,sure:!!s.sure,n:strCut(s.n,500)}});
  if('sources' in o)o.sources=objList(o.sources,s=>s.title?{id:safeId(s.id),title:strCut(s.title,300),text:strCut(s.text,4000),d:+s.d||Date.now()}:null);

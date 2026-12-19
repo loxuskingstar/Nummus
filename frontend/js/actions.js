@@ -42,7 +42,8 @@ const ACT={
  share:t=>openShare(t.dataset.id),
  cropShape:t=>{crop.shape=t.dataset.v;crop.zoom=1;crop.ox=crop.oy=0;const z=$('#cropz');if(z)z.value=1;drawCrop()},
  cropRot:t=>{crop.rot=(crop.rot+(+t.dataset.d)+360)%360;crop.ox=crop.oy=0;drawCrop()},
- cropApply:async()=>{const r=await exportCrop();pushDraftImage(r,crop.idx);closeModal2();renderForm()},
+ cropApply:async()=>{const r=await exportCrop(),d=crop.done;closeModal2();if(d)d(r);else{pushDraftImage(r,crop.idx);renderForm()}},
+ cropAuto:()=>{if(typeof autoFrame==='function'&&autoFrame()){const z=$('#cropz');if(z)z.value=crop.zoom;drawCrop()}else toast('Rien de net à détecter : cadrez à la main')},
  /* affichage */
  viewmode:t=>{state.settings.view=t.dataset.m;savePrefs();render()},
  toggleFilters:()=>{ui.showFilters=!ui.showFilters;render()},
@@ -71,10 +72,10 @@ const ACT={
   toast('Interrogation de Numista…');
   try{const n=String(it.numista||'').replace(/\D/g,'');
    if(n){await applyNumista(await Integrations.numista.getType(n));return}
-   const res=await Integrations.numista.lookup(it);
+   const res=nmRank(await Integrations.numista.lookup(it),it);
    if(!res.length){toast('Aucun résultat sur Numista');return}
    if(res.length===1){await applyNumista(await Integrations.numista.getType(res[0].id));return}
-   openModal2(`<div class="mhead"><h2>Résultats Numista</h2><button class="x" data-act="close2" aria-label="Fermer">${ic('x',22)}</button></div><div class="rows">${res.map(r=>`<div class="row" style="grid-template-columns:1fr auto" data-act="numistaPick" data-id="${esc(r.id)}"><span><b>${esc(r.title)}</b><br><small class="muted">${esc([r.issuer&&r.issuer.name,r.min_year&&r.max_year&&r.min_year!==r.max_year?r.min_year+'–'+r.max_year:r.min_year].filter(Boolean).join(', '))}</small></span><span class="muted">N# ${esc(r.id)}</span></div>`).join('')}</div>`);
+   openModal2(`<div class="mhead"><div><h2>Résultats Numista</h2>${hasYear(it)?`<p class="muted small">Les types qui couvrent ${esc(it.year)} sont en tête : leur photo sera celle de la fiche.</p>`:''}</div><button class="x" data-act="close2" aria-label="Fermer">${ic('x',22)}</button></div><div class="rows">${res.map(r=>`<div class="row nmrow" style="grid-template-columns:${r.obverse_thumbnail?'48px ':''}1fr auto" data-act="numistaPick" data-id="${esc(r.id)}" tabindex="0">${r.obverse_thumbnail?`<img class="nmth" src="${esc(nmThumb(r.obverse_thumbnail))}" alt="" loading="lazy">`:''}<span><b>${esc(r.title)}</b>${r._fit?' <span class="chip acc">'+esc(it.year)+'</span>':''}<br><small class="muted">${esc([r.issuer&&r.issuer.name,r.min_year&&r.max_year&&r.min_year!==r.max_year?r.min_year+'–'+r.max_year:r.min_year].filter(Boolean).join(', '))}</small></span><span class="muted">N# ${esc(r.id)}</span></div>`).join('')}</div>`);
   }catch(e){toast('Numista indisponible ('+e.message+')')}},
  fetchRate:async()=>{collectForm();const it=formDraft,cur=String(it.paidCur||'').toUpperCase().trim(),ref=state.settings.currencyCode;
   if(!cur||cur===ref){toast('Indiquez une devise d’achat différente de '+ref);return}
@@ -150,7 +151,7 @@ async function applyNumista(type){
  const N=Integrations.numista,it=formDraft;if(!it)return;collectForm();
  if(N.isNote(type)&&!state.items.some(i=>i.id===it.id))it.type='note';
  const n=fillEmpty(N.map(type));
- renderForm();toast(n?`${pl(n,'champ complété','champs complétés')} depuis Numista`:'Tous les champs étaient déjà remplis');
+ renderForm();nmPictures(type,it);toast(n?`${pl(n,'champ complété','champs complétés')} depuis Numista`:'Tous les champs étaient déjà remplis');
  let iss=[];try{iss=await N.issues(type.id)}catch(e){console.warn('millésimes Numista',e);return}
  if(formDraft!==it)return;collectForm();
  if(hasYear(it)){const y=iss.filter(i=>N.issueYear(i)===+it.year);if(y.length)iss=y}

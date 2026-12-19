@@ -68,7 +68,7 @@ L’interface peut aussi fonctionner seule, entièrement dans le navigateur (Ind
 
 1. **Ajouter une pièce** : bouton *Ajouter*. Seuls la dénomination et le pays sont vraiment utiles au départ ; le reste se complète plus tard.
 2. **Importer une collection existante** : *Constituer › Saisie et import* accepte un fichier CSV ou Excel, ou un simple collage depuis un tableur. Vous choisissez quelle colonne va dans quel champ.
-3. **Compléter avec Numista** (facultatif) : avec une clé `NUMISTA_API_KEY`, une recherche pré-remplit souverain, atelier, légendes, graveurs et série.
+3. **Compléter avec Numista** (facultatif) : avec une clé `NUMISTA_API_KEY`, une recherche pré-remplit souverain, atelier, légendes, graveurs et série. Les photos d’avers et de revers du type qui couvre votre millésime deviennent les images de la fiche, avec leur crédit, jusqu’à ce que vous les remplaciez par les vôtres (bouton **Ma photo**). Pour ne pas les utiliser, décochez l’option dans Réglages > Intégrations.
 4. **Explorer** : ouvrez une fiche, puis *Histoire* pour sa page « récit ». Ou passez par *Explorer* pour l’atlas, la frise ou les ateliers.
 
 L’application s’installe sur téléphone ou ordinateur comme une application, et fonctionne hors ligne. L’installation demande HTTPS, voir plus bas.
@@ -99,6 +99,10 @@ Chaque module s’active ou se désactive dans *Réglages › Modules* ; désact
   - ce que valait la pièce : en francs et en euros depuis 1875, en as sous Auguste, en livres tournois au XVIIIᵉ siècle ;
   - son voyage, de l’atelier à votre collection ;
   - votre propre récit et des extraits de Wikipédia avec leur source.
+- **Photos** :
+  - **Photographier** ouvre l’appareil photo du téléphone : un contour vert apparaît quand la pièce ou le billet est repéré. Une fois l’avers pris, l’application enchaîne sur le revers ;
+  - chaque photo, prise sur place ou importée, est détectée et cadrée automatiquement : il ne reste qu’à ajuster ;
+  - l’appareil photo en direct demande HTTPS ou localhost. Sur le réseau local en HTTP, le téléphone propose son appareil photo ou sa galerie à la place, et le cadrage automatique s’applique de la même façon.
 - **Lecture de l’objet** :
   - une légende illustrée de chaque face : des numéros posés sur la photo, colorés selon ce qu’ils désignent (effigie, légende, date, atelier, symbole, élément de sécurité d’un billet…) ;
   - chaque numéro est expliqué à côté, et survoler l’un ou l’autre éclaire l’endroit sur la photo ;

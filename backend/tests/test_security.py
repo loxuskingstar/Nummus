@@ -238,3 +238,32 @@ def test_backup_is_checked_after_writing(tmp_path):
         c = sqlite3.connect(m["config"].BACKUP_DIR / name)
         assert c.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         c.close()
+
+
+def test_numista_image_only_from_numista(tmp_path, monkeypatch):
+    m = load_app(tmp_path)
+    urls = []
+
+    class Stream:
+        status_code, headers = 200, {"content-type": "image/jpeg"}
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+        async def aiter_bytes(self):
+            yield b"\xff\xd8\xff" + b"0" * 10
+
+    class Client:
+        def __init__(self, *a, **k): assert k.get("follow_redirects") is False
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+        def stream(self, method, url, **k):
+            urls.append(url)
+            return Stream()
+
+    monkeypatch.setattr(m["routes"].httpx, "AsyncClient", Client)
+    with TestClient(m["main"].app) as c:
+        ok = c.get("/api/numista-image", params={"u": "https://en.numista.com/catalogue/photos/france/a-original.jpg"})
+        assert ok.status_code == 200 and ok.headers["content-type"] == "image/jpeg"
+        for bad in ("http://en.numista.com/a.jpg", "https://numista.com.evil.org/a.jpg", "https://127.0.0.1/a.jpg",
+                    "https://user@en.numista.com/a.jpg", "https://en.numista.com:8443/a.jpg", "file:///etc/passwd"):
+            assert c.get("/api/numista-image", params={"u": bad}).status_code == 400, bad
+        assert len(urls) == 1

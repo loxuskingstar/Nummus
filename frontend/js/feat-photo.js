@@ -1,0 +1,139 @@
+'use strict';
+/* =====================================================================
+   Photos : détection de la pièce ou du billet (cadrage automatique), photos du catalogue Numista par défaut
+   (avec crédit, remplaçables d'un geste) et prise de vue en direct au téléphone
+   ===================================================================== */
+
+/* ---------- détection : l'objet se distingue du fond, estimé sur le pourtour de l'image ---------- */
+function detectObj(src,note){
+ const sw=src.videoWidth||src.width,sh=src.videoHeight||src.height;if(!sw||!sh)return null;
+ const k=Math.min(1,160/Math.max(sw,sh)),w=Math.max(8,Math.round(sw*k)),h=Math.max(8,Math.round(sh*k)),n=w*h;
+ const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,w,h);
+ const d=x.getImageData(0,0,w,h).data,b=Math.max(1,Math.round(Math.min(w,h)*.04)),R=[],G=[],B=[];
+ for(let y=0;y<h;y++)for(let i=0;i<w;i++){if(y>=b&&y<h-b&&i>=b&&i<w-b)continue;const o=(y*w+i)*4;R.push(d[o]);G.push(d[o+1]);B.push(d[o+2])}
+ const med=a=>{a.sort((p,q)=>p-q);return a[a.length>>1]},br=med(R),bgr=med(G),bb=med(B),dist=new Uint8Array(n),hist=new Uint32Array(256);
+ for(let i=0;i<n;i++){const o=i*4,v=Math.min(255,Math.round((Math.abs(d[o]-br)+Math.abs(d[o+1]-bgr)+Math.abs(d[o+2]-bb))/3));dist[i]=v;hist[v]++}
+ /* seuil d'Otsu, jamais sous 14 : un fond légèrement bruité ne doit pas passer pour l'objet */
+ let sum=0,sB=0,wB=0,best=0,th=14;for(let t=0;t<256;t++)sum+=t*hist[t];
+ for(let t=0;t<256;t++){wB+=hist[t];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=t*hist[t];const v=wB*wF*(sB/wB-(sum-sB)/wF)**2;if(v>best){best=v;th=t}}
+ th=Math.max(14,th);
+ /* masque dilaté d'un pixel : relie les morceaux d'une pièce claire sur fond clair */
+ const m0=new Uint8Array(n),m=new Uint8Array(n);for(let i=0;i<n;i++)m0[i]=dist[i]>th?1:0;
+ for(let y=0;y<h;y++)for(let i=0;i<w;i++){const p=y*w+i;m[p]=m0[p]||(i>0&&m0[p-1])||(i<w-1&&m0[p+1])||(y>0&&m0[p-w])||(y<h-1&&m0[p+w])?1:0}
+ /* plus grande composante connexe */
+ const lab=new Uint8Array(n),st=new Int32Array(n);let bestA=0,box=null;
+ for(let s=0;s<n;s++){if(!m[s]||lab[s])continue;let top=0,a=0,x0=w,x1=0,y0=h,y1=0;st[top++]=s;lab[s]=1;
+  while(top){const p=st[--top],px=p%w,py=(p-px)/w;a++;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py;
+   for(const q of[px>0?p-1:-1,px<w-1?p+1:-1,py>0?p-w:-1,py<h-1?p+w:-1])if(q>=0&&m[q]&&!lab[q]){lab[q]=1;st[top++]=q}}
+  if(a>bestA){bestA=a;box=[x0,y0,x1,y1]}}
+ if(!box)return null;
+ const[x0,y0,x1,y1]=box,bw=x1-x0+1,bh=y1-y0+1,f=bestA/n,fill=bestA/(bw*bh);
+ if(f<.02||f>.97)return null;
+ if(note?fill<.6:(bw/bh<.7||bw/bh>1.43||fill<.3))return null;
+ return{x:x0/k,y:y0/k,w:bw/k,h:bh/k};
+}
+/* cadre le recadreur sur l'objet détecté ; faux si rien de net */
+function autoFrame(){
+ const s=crop.src;if(!s)return false;const note=crop.shape==='rect'||(formDraft&&formDraft.type==='note'&&crop.shape!=='circle'&&crop.shape!=='square');
+ let o;try{o=detectObj(s,note)}catch(e){return false}if(!o)return false;
+ const c=$('#cropc'),S=c?c.width:840;crop.rot=0;crop.fine=0;
+ if(note){crop.shape='rect';crop.ar=Math.max(.4,Math.min(3,o.w/o.h))}else if(crop.shape!=='square')crop.shape='circle';
+ const[fw,fh]=cropFrame(S),base=Math.max(fw/s.width,fh/s.height),want=note?Math.min(fw/o.w,fh/o.h)*.98:S/(Math.max(o.w,o.h)*1.03);
+ crop.zoom=Math.max(1,Math.min(8,want/base));const sc=base*crop.zoom;
+ crop.ox=-(o.x+o.w/2-s.width/2)*sc;crop.oy=-(o.y+o.h/2-s.height/2)*sc;
+ const f=$('#cropf'),a=$('[data-in=cropar]');if(f)f.value=0;if(a)a.value=crop.ar;
+ return true;
+}
+
+/* ---------- photos du catalogue Numista ---------- */
+const nmPicsOn=()=>state.settings.numista.pics!==false;
+const nmThumb=u=>CONFIG.storage==='rest'?CONFIG.api.baseUrl+'/numista-image?u='+encodeURIComponent(u):u;
+/* types trouvés : ceux dont les années couvrent le millésime de la fiche en premier (leur photo est la bonne) */
+function nmRank(types,it){
+ if(!hasYear(it))return types;const y=+it.year;
+ types.forEach(t=>{t._fit=!isEmpty(t.min_year)&&+t.min_year<=y&&y<=+(isEmpty(t.max_year)?t.min_year:t.max_year)});
+ return[...types.filter(t=>t._fit),...types.filter(t=>!t._fit)];
+}
+async function blobCanvas(b){const u=URL.createObjectURL(b);try{return toCanvas(await loadImage(u))}finally{URL.revokeObjectURL(u)}}
+/* avers et revers du type, seulement pour les faces encore sans photo */
+async function nmPictures(type,it,force){
+ if(!type||(!force&&!nmPicsOn()))return 0;const N=Integrations.numista,o=type.obverse,r=type.reverse;
+ const want=[['front',o],['back',r&&o&&r.picture===o.picture?null:r]].filter(([role,s])=>s&&s.picture&&!it.imgs.some(m=>m.role===role));
+ if(!want.length)return 0;
+ const got=[];
+ for(const[role,s]of want){try{got.push([role,s,await packCanvas(await blobCanvas(await N.picture(s.picture)),false)])}catch(e){console.warn('photo Numista',e)}}
+ if(formDraft!==it)return 0;
+ if(!got.length){toast('Photos Numista indisponibles'+(CONFIG.storage==='rest'?'':' : passez par le serveur Nummus pour les récupérer'));return 0}
+ collectForm();got.forEach(([role,s,p])=>pushDraftImage(p,null,{role,src:'numista',cr:N.credit(s)}));
+ const a=it.imgs,i=a.findIndex(m=>m.role==='front');if(i>0)a.unshift(a.splice(i,1)[0]);
+ renderForm();toast(`${got.length>1?'Avers et revers':roleLabel(it,got[0][0])} : photo Numista ajoutée, remplacez-la par la vôtre quand vous voulez`);
+ return got.length;
+}
+ACT.nmPics=async()=>{
+ collectForm();const it=formDraft,n=String(it&&it.numista||'').replace(/\D/g,'');if(!n)return;
+ if(!Integrations.numista.ready()){toast('Ajoutez votre clé API Numista dans Réglages > Intégrations');return}
+ toast('Récupération des photos Numista…');
+ try{if(!await nmPictures(await Integrations.numista.getType(n),it,true)&&formDraft===it)toast('Pas de photo à ajouter')}catch(e){toast('Numista indisponible ('+e.message+')')}
+};
+ACT.nmPicsToggle=t=>{state.settings.numista.pics=t.checked;savePrefs()};
+
+/* ---------- prise de vue ---------- */
+const CAM={stream:null,t:null,box:null,chain:false};
+const camOk=()=>!!(window.isSecureContext&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+function camStop(){if(CAM.stream)CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null;clearTimeout(CAM.tm)}
+/* première face sans photo personnelle */
+const camNext=it=>['front','back'].find(r=>{const m=it.imgs.find(x=>x.role===r);return!m||m.src==='numista'})||'front';
+/* range la photo : remplace l'image Numista de la face, sinon prend la place et l'ancienne passe en « Autre » */
+function photoPlace(r,t){
+ if(!formDraft)return;collectForm();const it=formDraft,a=it.imgs;
+ let i=t.idx!=null&&a[t.idx]?t.idx:a.findIndex(m=>m.role===t.face);
+ if(i>=0&&(t.idx!=null||a[i].src==='numista'))pushDraftImage(r,i,{own:true});
+ else{if(i>=0)a[i].role='other';pushDraftImage(r,null,{role:t.face});if(t.face==='front')a.unshift(a.pop())}
+ renderForm();
+ if(CAM.chain&&t.face==='front'&&camNext(it)==='back'&&camOk()){toast('Au tour du revers');camOpen({face:'back'},true)}else CAM.chain=false;
+}
+function pickPhoto(t){
+ const f=document.createElement('input');f.type='file';f.accept='image/*';
+ f.onchange=async()=>{const x=f.files[0];if(!x)return;try{openCropper(null,await fileToCanvas(x),{done:r=>photoPlace(r,t)})}catch(e){toast('Image illisible')}};
+ f.click();
+}
+function camOpen(t,chain){
+ if(!formDraft)return;CAM.chain=!!chain;CAM.t=t;
+ if(!camOk()){pickPhoto(t);return}                                   // HTTP sur le réseau local : le téléphone propose appareil photo ou galerie
+ const note=formDraft.type==='note',lab=r=>roleLabel(formDraft,r);
+ openModal2(`<div class="mhead"><div><h2>${t.idx!=null?`Remplacer : ${esc(lab(formDraft.imgs[t.idx].role))}`:'Photographier'}</h2><p class="muted small" id="camh" role="status">Posez ${note?'le billet':'la pièce'} sur un fond uni et bien éclairé.</p></div><button class="x" data-act="close2" aria-label="Fermer">${ic('x',22)}</button></div>
+ ${t.idx==null?`<div class="seg" style="margin-bottom:10px">${['front','back'].map(r=>`<button data-act="camFace" data-v="${r}" class="${t.face===r?'on':''}">${lab(r)}</button>`).join('')}</div>`:''}
+ <div class="cambox"><video id="camv" playsinline muted autoplay></video><canvas id="camo"></canvas></div>
+ <div class="camctl"><label class="btn sm">${ic('image',15)} Fichier<input type="file" accept="image/*" hidden data-ch="camFile"></label><button class="camshot" data-act="camShot" aria-label="Prendre la photo"></button><span></span></div>`);
+ navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}},audio:false}).then(async s=>{
+  const v=$('#camv');if(!v){s.getTracks().forEach(x=>x.stop());return}
+  CAM.stream=s;v.srcObject=s;try{await v.play()}catch(e){}CAM.box=null;camTick();
+ }).catch(e=>{const h=$('#camh');if(h)h.textContent=e.name==='NotAllowedError'?'Accès à l’appareil photo refusé : autorisez-le, ou choisissez un fichier.':'Appareil photo indisponible : choisissez un fichier.'});
+}
+/* détection en direct, quelques fois par seconde : contour vert quand l'objet est net */
+function camTick(){
+ const v=$('#camv'),o=$('#camo');if(!v||!o||!CAM.stream){camStop();return}  // fenêtre fermée : on libère l'appareil photo
+ if(v.videoWidth){
+  const k=Math.min(1,640/v.videoWidth);o.width=Math.round(v.videoWidth*k);o.height=Math.round(v.videoHeight*k);
+  const note=formDraft&&formDraft.type==='note';let b=null;try{b=detectObj(v,note)}catch(e){}
+  if(b){const p=CAM.box;CAM.box=p?{x:p.x*.5+b.x*.5,y:p.y*.5+b.y*.5,w:p.w*.5+b.w*.5,h:p.h*.5+b.h*.5}:b}else CAM.box=null;
+  const x=o.getContext('2d'),W=o.width,H=o.height;x.clearRect(0,0,W,H);x.lineWidth=Math.max(2,W/200);
+  if(CAM.box){const q=CAM.box;x.strokeStyle='#4ade80';x.setLineDash([]);x.beginPath();
+   if(note)x.rect(q.x*k,q.y*k,q.w*k,q.h*k);else x.arc((q.x+q.w/2)*k,(q.y+q.h/2)*k,Math.max(q.w,q.h)/2*k,0,Math.PI*2);x.stroke()}
+  else{x.strokeStyle='rgba(255,255,255,.7)';x.setLineDash([10,8]);x.beginPath();if(note){const w=W*.8,h=Math.min(H*.8,w/2);x.rect((W-w)/2,(H-h)/2,w,h)}else x.arc(W/2,H/2,Math.min(W,H)*.36,0,Math.PI*2);x.stroke()}
+  const h=$('#camh');if(h)h.textContent=CAM.box?`${note?'Billet':'Pièce'} détecté${note?'':'e'} : prenez la photo.`:`Posez ${note?'le billet':'la pièce'} sur un fond uni et bien éclairé.`;
+ }
+ CAM.tm=setTimeout(camTick,280);
+}
+Object.assign(ACT,{
+ camOpen:()=>{collectForm();camOpen({face:camNext(formDraft)},true)},
+ photoRepl:t=>{collectForm();const i=+t.dataset.i,m=formDraft.imgs[i];if(m)camOpen({idx:i,face:m.role})},
+ camFace:t=>{CAM.t={face:t.dataset.v};$$('[data-act=camFace]').forEach(b=>b.classList.toggle('on',b===t))},
+ camShot:()=>{const v=$('#camv');if(!v||!v.videoWidth){toast('L’appareil photo n’est pas prêt');return}
+  const c=document.createElement('canvas'),k=Math.min(1,IMG_SRC_MAX/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+  const t=CAM.t;camStop();closeModal2();openCropper(null,c,{done:r=>photoPlace(r,t)})},
+});
+CH.camFile=async e=>{const f=e.files[0];e.value='';if(!f)return;const t=CAM.t;camStop();closeModal2();try{openCropper(null,await fileToCanvas(f),{done:r=>photoPlace(r,t)})}catch(x){toast('Image illisible')}};
+
+/* crédit des photos Numista dans la visionneuse */
+EXT.lightbox.push({bar:m=>m&&m.src==='numista'?`<span class="muted small lbcr" title="${esc(m.cr||'')}">Photo Numista${m.cr?' · '+esc(m.cr):''}</span>`:''});

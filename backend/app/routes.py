@@ -510,6 +510,45 @@ async def numista_proxy(path: str, request: Request):
     return Response(content=r.content, status_code=r.status_code, media_type=mt)
 
 
+NUMISTA_IMG_MAX = 12 * 1024 * 1024
+NUMISTA_IMG_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+
+
+def numista_image_url(u: str) -> str:
+    """N'accepte qu'une adresse https d'un hôte numista.com (pas d'IP, pas de port, pas d'identifiants) : le serveur
+    ne doit pas devenir un relais vers d'autres machines."""
+    from urllib.parse import urlsplit
+    try:
+        p = urlsplit(u)
+    except ValueError:
+        raise HTTPException(400, "Adresse invalide")
+    host = (p.hostname or "").lower()
+    if p.scheme != "https" or p.username or p.password or p.port not in (None, 443) or \
+            not (host == "numista.com" or host.endswith(".numista.com")):
+        raise HTTPException(400, "Seules les images de numista.com sont acceptées")
+    return u
+
+
+@router.get("/numista-image")
+async def numista_image(u: str):
+    """Télécharge une photo du catalogue Numista (avers/revers d'un type) pour l'enregistrer dans la fiche : le
+    navigateur ne peut pas la lire lui-même (CORS). Pas de redirection suivie, taille et type bornés."""
+    numista_image_url(u)
+    async with httpx.AsyncClient(timeout=20, follow_redirects=False) as cl:
+        async with cl.stream("GET", u, headers={"User-Agent": "Nummus"}) as r:
+            if r.status_code != 200:
+                raise HTTPException(502, f"Numista a répondu {r.status_code}")
+            mt = r.headers.get("content-type", "").split(";")[0].strip().lower()
+            if mt not in NUMISTA_IMG_TYPES:
+                raise HTTPException(415, "Ce n'est pas une image")
+            buf = bytearray()
+            async for chunk in r.aiter_bytes():
+                buf += chunk
+                if len(buf) > NUMISTA_IMG_MAX:
+                    raise HTTPException(413, "Image trop lourde")
+    return Response(content=bytes(buf), media_type=mt, headers={"Cache-Control": "private, max-age=86400"})
+
+
 _prices: dict = {"t": 0.0, "cur": "", "v": None}
 SYMBOLS = {"gold": "XAU", "silver": "XAG", "platinum": "XPT", "palladium": "XPD"}
 
