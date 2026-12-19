@@ -94,8 +94,8 @@ function render(){
  const cur=NAV.find(n=>n[0]===view);if(cur&&!navAllowed(cur))view='collection';
  applyTheme();
  const al=NAV.filter(navAllowed),prim=al.filter(n=>PRIMARY.includes(n[0])),v=vit();
- const act=v?`<button class="btn" data-act="vitOff">${ic('x',16)}<span class="lbl">Quitter la vitrine</span></button>`
-  :`<button class="btn" data-act="palette" title="Recherche et commandes (Ctrl+K)" aria-label="Recherche et commandes">${ic('search',16)}</button><button class="btn" data-act="vitOn" title="Mode vitrine" aria-label="Mode vitrine">${ic('eye',16)}<span class="lbl">Vitrine</span></button><button class="btn primary" data-act="add" aria-label="Ajouter">${ic('plus',16)}<span class="lbl">Ajouter</span></button><button class="btn prof" data-act="nav" data-v="settings" title="Profil et réglages" aria-label="Réglages">${ic('user',16)}<span>${esc(userName())}</span></button>`;
+ const act=v?`<button class="btn" data-act="vitOff">${ic('x',16)}<span class="tlbl">Quitter la vitrine</span></button>`
+  :`<button class="btn" data-act="palette" title="Recherche et commandes (Ctrl+K)" aria-label="Recherche et commandes">${ic('search',16)}</button><button class="btn" data-act="vitOn" title="Mode vitrine" aria-label="Mode vitrine">${ic('eye',16)}<span class="tlbl">Vitrine</span></button><button class="btn primary" data-act="add" aria-label="Ajouter">${ic('plus',16)}<span class="tlbl">Ajouter</span></button><button class="btn prof" data-act="nav" data-v="settings" title="Profil et réglages" aria-label="Réglages">${ic('user',16)}<span>${esc(userName())}</span></button>`;
  const rail='';
  const bn=[['home','Accueil','home','nav'],['collection','Collection','grid','nav'],['search','Recherche','search','mobSearch'],['stats','Stats','chart','nav'],['more','Plus','more','sheet']].filter(b=>!['tools','stats'].includes(b[0])||al.some(n=>n[0]===b[0]));
  const bnHTML=bn.map(b=>`<button class="${b[0]===view||(b[0]==='more'&&!['home','collection','stats'].includes(view))?'on':''}" data-act="${b[3]}" data-v="${b[0]}">${ic(b[2],22)}<span>${b[1]}</span></button>`).join('');

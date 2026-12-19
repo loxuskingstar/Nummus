@@ -161,13 +161,15 @@ function camTick(){
  CAM.tm=setTimeout(camTick,280);
 }
 Object.assign(ACT,{
- camOpen:()=>{collectForm();camOpen({face:camNext(formDraft)},true)},
+ camOpen:t=>{collectForm();const f=t&&t.dataset&&t.dataset.face;camOpen({face:f||camNext(formDraft)},!f||f==='front')},
+ imgSwap:()=>{collectForm();formDraft.imgs.forEach(m=>{if(m.role==='front')m.role='back';else if(m.role==='back')m.role='front'});const a=formDraft.imgs,i=a.findIndex(m=>m.role==='front');if(i>0)a.unshift(a.splice(i,1)[0]);renderForm()},
  photoRepl:t=>{collectForm();const i=+t.dataset.i,m=formDraft.imgs[i];if(m)camOpen({idx:i,face:m.role})},
  camFace:t=>{CAM.t={face:t.dataset.v};$$('[data-act=camFace]').forEach(b=>b.classList.toggle('on',b===t))},
  camShot:()=>{const v=$('#camv');if(!v||!v.videoWidth){toast('L’appareil photo n’est pas prêt');return}
   const c=document.createElement('canvas'),k=Math.min(1,IMG_SRC_MAX/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
   const t=CAM.t;camStop();closeModal2();openCropper(null,c,{done:r=>photoPlace(r,t)})},
 });
+CH.photoFace=async e=>{const f=e.files[0],face=e.dataset.face;e.value='';if(!f)return;collectForm();try{openCropper(null,await fileToCanvas(f),{done:r=>photoPlace(r,{face})})}catch(x){toast('Image illisible')}};
 CH.camFile=async e=>{const f=e.files[0];e.value='';if(!f)return;const t=CAM.t;camStop();closeModal2();try{openCropper(null,await fileToCanvas(f),{done:r=>photoPlace(r,t)})}catch(x){toast('Image illisible')}};
 
 /* crédit des photos Numista dans la visionneuse */

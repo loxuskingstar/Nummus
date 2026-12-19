@@ -80,7 +80,7 @@ h2.sect{font-size:22px}
 .pfoot{margin-top:36px;text-align:center}
 @media(max-width:1180px){.pillnav button span,.pillnav .menuwrap>button span{display:none}.pillnav>button,.pillnav .menuwrap>button{padding:8px 12px}}
 @media(max-width:900px){
- .topbar{grid-template-columns:auto 1fr}.pillnav{display:none}.topact .lbl,.topact .prof span{display:none}
+ .topbar{grid-template-columns:auto 1fr}.pillnav{display:none}.topact .tlbl,.topact .prof span{display:none}
  .bottomnav{display:flex}.fab{display:grid}
  .page{grid-template-columns:1fr;padding:16px 14px calc(104px + env(safe-area-inset-bottom))}
  #batch{bottom:calc(76px + env(safe-area-inset-bottom))}#toast{bottom:calc(90px + env(safe-area-inset-bottom))}
