@@ -99,6 +99,11 @@ Chaque module s’active ou se désactive dans *Réglages › Modules* ; désact
   - ce que valait la pièce : en francs et en euros depuis 1875, en as sous Auguste, en livres tournois au XVIIIᵉ siècle ;
   - son voyage, de l’atelier à votre collection ;
   - votre propre récit et des extraits de Wikipédia avec leur source.
+- **Statuts et reste à faire** :
+  - des pastilles de couleur sur les cartes (« À compléter », « À vendre », « À photographier »…), à renommer, recolorer ou compléter dans Réglages > Statuts ;
+  - un texte « Reste à faire » par fiche, dont la première ligne s’affiche sur la carte, et un bouton « C’est fait » ;
+  - au-dessus de la collection, une barre de compteurs permet de filtrer d’un clic. Dans la recherche : `statut:vendre`, `is:afaire`, `afaire:tranche`. Les statuts s’appliquent aussi à une sélection ;
+  - les statuts et le reste à faire ne sont jamais montrés en mode vitrine.
 - **Photos** :
   - **Photographier** ouvre l’appareil photo du téléphone : un contour vert apparaît quand la pièce ou le billet est repéré. Une fois l’avers pris, l’application enchaîne sur le revers ;
   - chaque photo, prise sur place ou importée, est détectée et cadrée automatiquement : il ne reste qu’à ajuster ;

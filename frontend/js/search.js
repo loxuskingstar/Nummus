@@ -1,6 +1,6 @@
 'use strict';
 /* ---------- recherche avancée : ET implicite, OR, NOT / -, "phrase", champ:valeur, champ:>10, champ:1900..1950 ---------- */
-const QF={nom:'denomination',denomination:'denomination',metal:'metal',poids:'weight',weight:'weight',diametre:'diameter',diameter:'diameter',annee:'year',year:'year',valeur:'value',value:'value',paye:'paid',paid:'paid',qte:'qty',quantite:'qty',titre:'fineness',fineness:'fineness',pays:'country',country:'country',emetteur:'issuer',issuer:'issuer',etat:'grade',grade:'grade',type:'type',tag:'tags',etiquette:'tags',emplacement:'storage',storage:'storage',catalogue:'cats',cat:'cats',ref:'catalog',rarete:'rarity',rarity:'rarity',atelier:'mint',mint:'mint',certif:'certified',notes:'notes',numista:'numista',is:'is',graveur:'engraver',engraver:'engraver',tresor:'hoard',hoard:'hoard',surfrappe:'overstruck',overstruck:'overstruck',dynastie:'dynasty',dynasty:'dynasty',souverain:'ruler',ruler:'ruler',symbole:'symbols',symbols:'symbols',attribution:'attribution',personnage:'portrait',portrait:'portrait',monument:'vignette',vignette:'vignette',lieu:'vignette',imprimeur:'printer',printer:'printer',filigrane:'watermark',serie:'series',numero:'serial',serial:'serial',anecdote:'anecdote'};
+const QF={nom:'denomination',denomination:'denomination',metal:'metal',poids:'weight',weight:'weight',diametre:'diameter',diameter:'diameter',annee:'year',year:'year',valeur:'value',value:'value',paye:'paid',paid:'paid',qte:'qty',quantite:'qty',titre:'fineness',fineness:'fineness',pays:'country',country:'country',emetteur:'issuer',issuer:'issuer',etat:'grade',grade:'grade',type:'type',tag:'tags',etiquette:'tags',statut:'marks',status:'marks',afaire:'todo',todo:'todo',emplacement:'storage',storage:'storage',catalogue:'cats',cat:'cats',ref:'catalog',rarete:'rarity',rarity:'rarity',atelier:'mint',mint:'mint',certif:'certified',notes:'notes',numista:'numista',is:'is',graveur:'engraver',engraver:'engraver',tresor:'hoard',hoard:'hoard',surfrappe:'overstruck',overstruck:'overstruck',dynastie:'dynasty',dynasty:'dynasty',souverain:'ruler',ruler:'ruler',symbole:'symbols',symbols:'symbols',attribution:'attribution',personnage:'portrait',portrait:'portrait',monument:'vignette',vignette:'vignette',lieu:'vignette',imprimeur:'printer',printer:'printer',filigrane:'watermark',serie:'series',numero:'serial',serial:'serial',anecdote:'anecdote'};
 const QNUM=new Set(['weight','diameter','year','value','paid','qty','fineness']),QCACHE=new Map();
 function numPred(v){
  v=String(v).replace(',','.').trim();let m;
@@ -12,10 +12,10 @@ function termPred(t){
  const field=QF[norm(t.f)],txt=s=>i=>searchText(i).includes(s);
  if(!field)return txt(norm(t.f?t.f+':'+t.v:t.v));
  if(vit()&&field!=='is'&&privateKeys().has(field))return()=>false;
- if(field==='is'){const v=norm(t.v);const st=typeof serialTag==='function'&&serialTag(v);if(st)return i=>i.type==='note'&&serialTraits(i.serial).some(x=>x.k===st);return i=>/^(echang|trade)/.test(v)?!!i.trade:/^(souhait|wish)/.test(v)?i.status==='wish':/^(doubl|dup)/.test(v)?(i.status!=='wish'&&qtyOf(i)>1):/^(collection|owned)/.test(v)?i.status!=='wish':/^(favori|fav|coeur)/.test(v)?!!i.fav:/^(achete|bought)/.test(v)?(i.status==='wish'&&i.wishStatus==='bought'):/^(repere|spotted)/.test(v)?(i.status==='wish'&&i.wishStatus==='spotted'):/^(negoci|nego)/.test(v)?(i.status==='wish'&&i.wishStatus==='nego'):/^(cherch|search|arecherch)/.test(v)?(i.status==='wish'&&(!i.wishStatus||i.wishStatus==='search')):false}
+ if(field==='is'){const v=norm(t.v);const st=typeof serialTag==='function'&&serialTag(v);if(st)return i=>i.type==='note'&&serialTraits(i.serial).some(x=>x.k===st);return i=>/^(a ?faire|todo)/.test(v)?hasTodo(i):/^(echang|trade)/.test(v)?!!i.trade:/^(souhait|wish)/.test(v)?i.status==='wish':/^(doubl|dup)/.test(v)?(i.status!=='wish'&&qtyOf(i)>1):/^(collection|owned)/.test(v)?i.status!=='wish':/^(favori|fav|coeur)/.test(v)?!!i.fav:/^(achete|bought)/.test(v)?(i.status==='wish'&&i.wishStatus==='bought'):/^(repere|spotted)/.test(v)?(i.status==='wish'&&i.wishStatus==='spotted'):/^(negoci|nego)/.test(v)?(i.status==='wish'&&i.wishStatus==='nego'):/^(cherch|search|arecherch)/.test(v)?(i.status==='wish'&&(!i.wishStatus||i.wishStatus==='search')):false}
  if(QNUM.has(field)){const f=numPred(t.v);if(!f)return()=>false;
   return field==='qty'?i=>i.status!=='wish'&&f(qtyOf(i)):i=>{if(isEmpty(i[field]))return false;const x=+i[field];return!isNaN(x)&&f(x)}}
- const s=norm(t.v),get={country:i=>cname(i.country)+' '+i.country,type:i=>i.type==='note'?'billet note':'piece coin',tags:i=>tagsOf(i).join(' | '),cats:i=>(i.cats||[]).map(catName).join(' | '),storage:i=>normPath(i.storage)}[field]||(i=>i[field]);
+ const s=norm(t.v),get={country:i=>cname(i.country)+' '+i.country,type:i=>i.type==='note'?'billet note':'piece coin',tags:i=>tagsOf(i).join(' | '),cats:i=>(i.cats||[]).map(catName).join(' | '),marks:i=>marksOf(i).map(m=>m.n).join(' | '),storage:i=>normPath(i.storage)}[field]||(i=>i[field]);
  return i=>norm(get(i)).includes(s);
 }
 function compileQuery(q){
@@ -43,6 +43,7 @@ function matchItem(i,f={}){
  const vmin=isEmpty(f.valueMin)?null:+f.valueMin,vmax=isEmpty(f.valueMax)?null:+f.valueMax;
  if(vmin!==null||vmax!==null){const raw=i.status==='wish'?i.target:i.value;if(isEmpty(raw)||isNaN(+raw))return false;if(vmin!==null&&+raw<vmin)return false;if(vmax!==null&&+raw>vmax)return false}
  if(f.tag&&!tagsOf(i).some(t=>norm(t)===norm(f.tag)))return false;
+ if(f.mark&&!(f.mark==='_todo'?hasTodo(i):(Array.isArray(i.marks)&&i.marks.includes(f.mark))))return false;
  if(f.trade&&!i.trade)return false;
  if(f.cat&&!(i.cats||[]).includes(f.cat))return false;
  if(f.nostorage&&normPath(i.storage))return false;

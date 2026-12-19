@@ -38,3 +38,14 @@ test('recherche : champs ajoutés (graveur, dynastie, symbole)', () => {
   assert.equal(m('dynastie:capetiens', { dynasty: 'Capétiens' }), true);
   assert.equal(m('symbole:aigle', { symbols: 'Aigle, croix' }), true);
 });
+test('statuts et reste à faire : filtre et recherche', () => {
+  vm.runInContext(fs.readFileSync(path.join(dir, 'feat-marks.js'), 'utf8').split('/* ---------- édition rapide')[0] + ';var state={settings:{}};', ctx);
+  const m = (f, o) => run(`matchItem(${JSON.stringify(Object.assign({ id: 'x', type: 'coin', status: 'owned', denomination: 'd' }, o))},${JSON.stringify(f)})`);
+  assert.equal(m({ mark: 'vendre' }, { marks: ['vendre'] }), true);
+  assert.equal(m({ mark: 'vendre' }, { marks: ['photo'] }), false);
+  assert.equal(m({ mark: '_todo' }, { todo: 'peser la pièce' }), true);
+  assert.equal(m({ mark: '_todo' }, { todo: '   ' }), false);
+  assert.equal(m({ q: 'statut:vendre' }, { marks: ['vendre'] }), true);
+  assert.equal(m({ q: 'is:afaire' }, { todo: 'photo de la tranche' }), true);
+  assert.equal(m({ q: 'afaire:tranche' }, { todo: 'photo de la tranche' }), true);
+});

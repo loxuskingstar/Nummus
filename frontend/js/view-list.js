@@ -44,7 +44,7 @@ function viewList(){
   <select data-ch="sort" aria-label="Tri">${opt(sorts,ui.sort)}</select>
   <button class="btn ${ui.showFilters?'on':''}" data-act="toggleFilters">${ic('filter',16)} Filtres <span class="badge" id="fbadge" ${nf?'':'hidden'}>${nf}</span></button>
   <div class="seg"><button data-act="viewmode" data-m="grid" class="${state.settings.view==='grid'?'on':''}" title="Grille" aria-label="Grille">${ic('grid',16)}</button><button data-act="viewmode" data-m="list" class="${state.settings.view==='list'?'on':''}" title="Liste" aria-label="Liste">${ic('list',16)}</button></div>${state.settings.view==='list'&&!vit()?`<button class="btn" data-act="colsOpen" title="Choisir les colonnes" aria-label="Choisir les colonnes">${ic('sliders',16)}</button>`:''}${mobFolders}</div>
-  ${ui.showFilters?filterPanel(st,folder):''}`:''}
+  ${ui.showFilters?filterPanel(st,folder):''}${markBar(base)}`:''}
  ${isW&&typeof wishPanel==='function'?wishPanel(base):''}
  <div id="results"></div>`;
 }
@@ -56,6 +56,7 @@ function filterPanel(st,folder){
   <div class="fld"><label>Époque</label><select data-ch="era"><option value="">Toutes / personnalisée</option>${opt(PERIODS.map(p=>[p[0],p[1]]),eraSel)}</select></div>
   <div class="fld"><label>Année de … à …</label><div class="pair"><input type="number" data-in="f" data-k="yearMin" value="${esc(f.yearMin)}" placeholder="min"><input type="number" data-in="f" data-k="yearMax" value="${esc(f.yearMax)}" placeholder="max"></div></div>
   ${hideVals()?'':`<div class="fld"><label>${st==='wish'?'Prix cible':'Valeur'} de … à …</label><div class="pair"><input type="number" step="any" data-in="f" data-k="valueMin" value="${esc(f.valueMin)}" placeholder="min"><input type="number" step="any" data-in="f" data-k="valueMax" value="${esc(f.valueMax)}" placeholder="max"></div></div>`}
+  ${vit()?'':`<div class="fld"><label>Statut</label><select data-ch="f" data-k="mark"><option value="">Tous</option>${opt([['_todo','Avec une action à faire'],...marksDef().map(m=>[m.id,m.n])],f.mark)}</select></div>`}
   <div class="fld"><label>Tag</label><input data-in="f" data-k="tag" list="dl_tags" value="${esc(f.tag)}"></div>
   ${st!=='wish'&&!vit()?`<div class="fld"><label>Emplacement (et sous-niveaux)</label><input data-in="f" data-k="storage" list="dl_storages" value="${esc(f.storage)}"></div>
   <div class="fld"><label class="chk" style="margin-top:26px"><input type="checkbox" data-ch="fchk" data-k="trade" ${f.trade?'checked':''}> À échanger uniquement</label>${f.nostorage?`<label class="chk"><input type="checkbox" data-ch="fchk" data-k="nostorage" checked> Non rangés uniquement</label>`:''}</div>`:''}
@@ -69,15 +70,16 @@ const prioLabel=p=>({3:'Priorité haute',2:'Priorité moyenne',1:'Priorité bass
 function priceOf(it){if(hideVals())return'';const w=it.status==='wish';return w?(!isEmpty(it.target)?'Cible '+fmtMoney(it.target):''):(!isEmpty(it.value)?fmtMoney(it.value):'')}
 function card(it){
  const w=it.status==='wish',q=qtyOf(it),p=ui.picked.has(it.id);
- return `<article class="card glass ${p?'picked':''}" data-act="open" data-id="${it.id}" tabindex="0">${ui.selecting?`<span class="pick">${p?ic('check',14):''}</span>`:''}<div class="th ${it.type}">${thumb(it)}${(!w&&q>1)?`<b class="qty">×${q}</b>`:''}${vit()?'':`<button class="favbtn ${it.fav?'on':''}" data-act="fav" data-id="${it.id}" title="${it.fav?'Retirer des favoris':'Ajouter aux favoris'}" aria-label="Favori">${ic(it.fav?'heartf':'heart',16)}</button>`}${it.rarity&&it.rarity!=='C'?`<span class="rar r-${esc(it.rarity)}" title="Rareté">${esc(it.rarity)}</span>`:''}</div>
- <div class="cb"><h3>${esc(it.denomination)}</h3><p>${esc(subtitle(it))}</p>
+ const mk=vit()?[]:marksOf(it);
+ return `<article class="card glass ${p?'picked':''}${mk.length?' mkd':''}" ${mk.length?`style="--mk:${mk[0].c}"`:''} data-act="open" data-id="${it.id}" tabindex="0">${ui.selecting?`<span class="pick">${p?ic('check',14):''}</span>`:''}<div class="th ${it.type}">${thumb(it)}${(!w&&q>1)?`<b class="qty">×${q}</b>`:''}${vit()?'':`<button class="favbtn ${it.fav?'on':''}" data-act="fav" data-id="${it.id}" title="${it.fav?'Retirer des favoris':'Ajouter aux favoris'}" aria-label="Favori">${ic(it.fav?'heartf':'heart',16)}</button><button class="mkbtn" data-act="markQuick" data-id="${it.id}" title="Statuts et reste à faire" aria-label="Statuts">${ic('tag',15)}</button>`}${it.rarity&&it.rarity!=='C'?`<span class="rar r-${esc(it.rarity)}" title="Rareté">${esc(it.rarity)}</span>`:''}</div>
+ <div class="cb">${markCard(it)}<h3>${esc(it.denomination)}</h3><p>${esc(subtitle(it))}</p>
  <div class="chips">${it.grade?`<span class="chip acc">${esc(it.grade)}</span>`:''}${w?`<span class="chip">souhait</span>`:''}${w&&it.priority?`<span class="chip acc">${prioLabel(it.priority)}</span>`:''}${w&&it.wishStatus&&it.wishStatus!=='search'?`<span class="chip">${esc(WISH_ST[it.wishStatus]||'')}</span>`:''}${it.trade&&!vit()?`<span class="chip">à échanger</span>`:''}${it.issuer&&cname(it.country)?`<span class="chip">${esc(it.issuer)}</span>`:''}</div>
- <div class="price">${priceOf(it)}</div></div></article>`;
+ ${markTodo(it)}<div class="price">${priceOf(it)}</div></div></article>`;
 }
 function rowOf(it){
  const w=it.status==='wish',p=ui.picked.has(it.id),sel=ui.selecting&&isListView();
  const price=hideVals()?'':(w?fmtMoney(it.target):fmtMoney(it.value));
- return `<div class="row ${p&&sel?'picked':''}" data-act="open" data-id="${it.id}" tabindex="0">${sel?`<span class="pick">${p?ic('check',13):''}</span>`:`<span class="mini">${thumb(it,20)}</span>`}<b>${it.fav?`<span class="favi">${ic('heartf',12)}</span> `:''}${esc(it.denomination)}</b><span class="muted">${esc(cname(it.country)||it.issuer||'')}</span><span>${esc(yearSpan(it))}</span><span>${w?'<span class="muted">souhait</span>':esc(it.grade||'')}${it.rarity&&it.rarity!=='C'?` <span class="rar r-${esc(it.rarity)}">${esc(it.rarity)}</span>`:''}</span><span class="r">${price}</span></div>`;
+ return `<div class="row ${p&&sel?'picked':''}" data-act="open" data-id="${it.id}" tabindex="0">${sel?`<span class="pick">${p?ic('check',13):''}</span>`:`<span class="mini">${thumb(it,20)}</span>`}<b>${it.fav?`<span class="favi">${ic('heartf',12)}</span> `:''}${esc(it.denomination)}${markDots(it)}</b><span class="muted">${esc(cname(it.country)||it.issuer||'')}</span><span>${esc(yearSpan(it))}</span><span>${w?'<span class="muted">souhait</span>':esc(it.grade||'')}${it.rarity&&it.rarity!=='C'?` <span class="rar r-${esc(it.rarity)}">${esc(it.rarity)}</span>`:''}</span><span class="r">${price}</span></div>`;
 }
 /* ---------- mode liste : colonnes au choix ---------- */
 const COLS_DEF=['country','year','grade','value'],COL_SORT={country:'country',year:'yearAsc',grade:'grade',value:'value',weight:'weight',diameter:'diameter',qty:'qty',paid:'paid',acquired:'acquired'};
@@ -88,11 +90,12 @@ function colCell(f,it){
  if(f.key==='country')return esc(cname(it.country)||it.issuer||'');if(f.key==='year')return esc(yearSpan(it));
  if(f.key==='grade')return(w?'<span class="muted">souhait</span>':esc(it.grade||''))+(it.rarity&&it.rarity!=='C'?` <span class="rar r-${esc(it.rarity)}">${esc(it.rarity)}</span>`:'');
  if(f.key==='value')return w?fmtMoney(it.target):fmtMoney(it.value);
+ if(f.type==='marks')return marksOf(it).map(m=>markPill(m,1)).join(' ');
  return filled(it[f.key])?fmtField(f,it):'';
 }
 function listRow(it,cols){
  const p=ui.picked.has(it.id),sel=ui.selecting;
- return `<div class="row ${p&&sel?'picked':''}" data-act="open" data-id="${it.id}" tabindex="0">${sel?`<span class="pick">${p?ic('check',13):''}</span>`:`<span class="mini">${thumb(it,20)}</span>`}<b>${it.fav?`<span class="favi">${ic('heartf',12)}</span> `:''}${esc(it.denomination)}</b>${cols.map((f,i)=>`<span class="${i===cols.length-1?'r':i?'':'muted'}">${colCell(f,it)}</span>`).join('')}</div>`;
+ return `<div class="row ${p&&sel?'picked':''}" data-act="open" data-id="${it.id}" tabindex="0">${sel?`<span class="pick">${p?ic('check',13):''}</span>`:`<span class="mini">${thumb(it,20)}</span>`}<b>${it.fav?`<span class="favi">${ic('heartf',12)}</span> `:''}${esc(it.denomination)}${markDots(it)}</b>${cols.map((f,i)=>`<span class="${i===cols.length-1?'r':i?'':'muted'}">${colCell(f,it)}</span>`).join('')}</div>`;
 }
 const listHead=cols=>`<div class="row rhead"><span></span>${[{key:'denomination',label:'Dénomination'},...cols].map((f,i,a)=>{const s=f.key==='denomination'?'denom':COL_SORT[f.key],l=esc(f.label.split(' (')[0]),c=i&&i===a.length-1?'r':'';return s?`<button type="button" class="${c} ${ui.sort===s?'on':''}" data-act="colSort" data-s="${s}" title="Trier par ${l}">${l}</button>`:`<span class="${c}">${l}</span>`}).join('')}</div>`;
 Object.assign(ACT_FORM,{
@@ -110,6 +113,7 @@ function drawBatchField(){
 }
 function readField(f,form){
  if(f.type==='catalogs')return $$('input[name=cats]:checked',form).map(x=>x.value);
+ if(f.type==='marks')return $$('input[name=marks]:checked',form).map(x=>x.value);
  const el=form.elements[f.key];if(!el)return undefined;
  return f.type==='checkbox'?el.checked:f.type==='number'||f.type==='money'?(el.value===''?null:parseFloat(el.value)):f.type==='path'?normPath(el.value):el.value;
 }
@@ -148,7 +152,7 @@ function renderBatch(){
  b.hidden=false;
  b.innerHTML=`<b>${pl(n,'entrée sélectionnée','entrées sélectionnées')}</b><button class="btn sm" data-act="pickAll">${all?'Tout désélectionner':'Tout sélectionner'}</button><span class="sep"></span>
  <button class="btn sm" data-act="bMove" ${dis}>${ic('move',15)} Ranger</button><button class="btn sm" data-act="bCat" ${dis}>${ic('book',15)} Catalogue</button><button class="btn sm" data-act="bTrade" data-v="1" ${dis}>${ic('repeat',15)} À échanger</button><button class="btn sm" data-act="bTrade" data-v="0" ${dis}>Retirer de l’échange</button>
- <button class="btn sm" data-act="bField" ${dis}>${ic('edit',15)} Modifier un champ</button><button class="btn sm" data-act="bTags" ${dis}>${ic('tag',15)} Tags</button><button class="btn sm" data-act="print" ${dis}>${ic('print',15)} PDF</button><button class="btn sm danger" data-act="bDel" ${dis}>${ic('trash',15)} Supprimer</button><span class="sep"></span><button class="btn sm" data-act="selmode">Terminer</button>`;
+ <button class="btn sm" data-act="bField" ${dis}>${ic('edit',15)} Modifier un champ</button><button class="btn sm" data-act="bTags" ${dis}>${ic('tag',15)} Tags</button><button class="btn sm" data-act="bMarks" ${dis}>${ic('tag',15)} Statuts</button><button class="btn sm" data-act="print" ${dis}>${ic('print',15)} PDF</button><button class="btn sm danger" data-act="bDel" ${dis}>${ic('trash',15)} Supprimer</button><span class="sep"></span><button class="btn sm" data-act="selmode">Terminer</button>`;
 }
 const picked=()=>state.items.filter(i=>ui.picked.has(i.id));
 function batchApply(fn,msg){const l=picked().map(i=>{const c=clone(i);fn(c);c.updated=Date.now();return c});putItems(l);closeModal();renderResults();toast(msg(l.length))}
@@ -167,6 +171,7 @@ function fmtField(f,it){
   case'textarea':return esc(v).replace(/\n/g,'<br>');
   case'path':return esc(normPath(v)).replace(/ &gt; /g,' › ');
   case'catalogs':return esc(catsOf(it).map(catName).join(', '));
+  case'marks':return marksOf(it).map(m=>markPill(m)).join(' ');
   default:{if(f.key==='certified'){const c=certInfo(v);return esc(v)+(c&&c.url?` <a class="btn sm" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${ic('shield',14)} Vérifier (${c.svc})</a>`:'')}
    if(f.key==='numista'&&/\d/.test(v||'')){const n=String(v).replace(/\D/g,'');return `<a class="link" href="https://fr.numista.com/catalogue/${it.type==='note'?'note':'pieces'}${n}.html" target="_blank" rel="noopener noreferrer">N# ${esc(n)}</a>`}
    return esc(v)}
@@ -197,7 +202,7 @@ async function openDetail(id){
  if(!vit()&&typeof noteView==='function')noteView(id);
  const imgs=it.imgs||[];await preload(imgs.map(m=>m.id));
  const mFront=imgs.find(m=>m.role==='front')||imgs[0],mBack=imgs.find(m=>m.role==='back'&&m!==mFront),mRest=imgs.filter(m=>m!==mFront&&m!==mBack);
- const skip=new Set(['denomination','notes','tags','link','type','country','public']);
+ const skip=new Set(['denomination','notes','tags','link','type','country','public','marks','todo']);
  const rows=visibleFields(it,true).filter(f=>!skip.has(f.key)&&f.type!=='markdown'&&!isEmpty(it[f.key])&&it[f.key]!==false).map(f=>[f.label,fmtField(f,it)]).filter(r=>r[1]);
  const tags=tagsOf(it),w=it.status==='wish',v=vit();
  const showNotes=!v||!privateKeys().has('notes');
@@ -208,7 +213,7 @@ async function openDetail(id){
   ${hist.length?`<details style="margin-top:8px"><summary class="muted small">Gérer les points (${hist.length})</summary>${hist.map((p,i)=>`<div class="hrow"><span>${esc(dateFR(p.date))}</span><b>${fmtMoney(p.value)}</b><button class="x" data-act="histDel" data-id="${it.id}" data-i="${i}" aria-label="Supprimer">${ic('trash',15)}</button></div>`).join('')}</details>`:''}`}</section>`;
  openModal(`<div class="mhead"><div><h2>${esc(it.denomination)}</h2><p class="muted">${esc([it.type==='note'?'Billet':'Pièce',cname(it.country),yearSpan(it),it.attribution].filter(Boolean).join(', '))}${w?' — dans la wishlist':''}</p></div><div class="actions">${v?'':`<button class="x favx ${it.fav?'on':''}" data-act="fav" data-id="${it.id}" title="Favori" aria-label="Favori">${ic(it.fav?'heartf':'heart',20)}</button>`}<button class="x" data-act="share" data-id="${it.id}" title="Partager en image" aria-label="Partager">${ic('share',20)}</button><button class="x" data-act="close" aria-label="Fermer">${ic('x',22)}</button></div></div>
  <div class="dgrid"><div class="dimgs">${mFront?zoomImg(mFront.id,roleLabel(it,mFront.role==='front'?'front':'other'),it.id):`<div class="ph">${ic(it.type==='note'?'note':'coin',56)}</div>`}${mBack?zoomImg(mBack.id,roleLabel(it,'back'),it.id):''}${mRest.length?`<div class="thumbs">${mRest.map(m=>`<button class="tbtn" data-act="lightbox" data-id="${it.id}" data-m="${m.id}"><img src="${esc(imgSync(m.id))}" alt=""><small>${esc(m.cap||roleLabel(it,m.role))}</small></button>`).join('')}</div>`:''}${imgs.length?'<p class="muted small">Survolez pour la loupe · cliquez pour le plein écran</p>':''}</div>
- <div>${tags.length?`<div class="chips">${tags.map(t=>`<span class="chip acc">${esc(t)}</span>`).join('')}</div>`:''}
+ <div>${v?'':marksDetail(it)}${tags.length?`<div class="chips">${tags.map(t=>`<span class="chip acc">${esc(t)}</span>`).join('')}</div>`:''}
  <dl class="facts">${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${r[1]}</dd>`).join('')}</dl>
  ${it.link?`<p><a class="btn sm" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer">${ic('link',15)} Ouvrir le lien</a></p>`:''}
  ${it.notes&&showNotes?`<div class="md" style="margin-top:12px">${md(it.notes)}</div>`:''}

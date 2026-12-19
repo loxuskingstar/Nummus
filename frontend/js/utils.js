@@ -189,11 +189,13 @@ const BUILTIN=[
  F('anecdote','Anecdote historique (avec sa source ci-dessous)','textarea',{group:'Notes'}),
  F('story','Récit de la pièce (Markdown)','markdown',{group:'Notes'}),
  F('anecdoteSrc','Source de l’anecdote (ouvrage, URL…)','text',{group:'Notes'}),
+ F('marks','Statuts','marks',{group:'Suivi',private:true}),
+ F('todo','Reste à faire','textarea',{group:'Suivi',private:true}),
  F('tags','Étiquettes (séparées par des virgules)','text',{group:'Notes',list:'tags'}),
  F('notes','Notes personnelles (Markdown, LaTeX avec $…$)','markdown',{group:'Notes',private:true})
 ];
 const WISH_ST={search:'À rechercher',spotted:'Repérée',nego:'En négociation',bought:'Achetée'};
-const GROUPS=['Identification','Références','Caractéristiques','État','Description','Collection','Valeur','Souhait','Notes','Champs personnalisés'];
+const GROUPS=['Identification','Suivi','Références','Caractéristiques','État','Description','Collection','Valeur','Souhait','Notes','Champs personnalisés'];
 const ISSUERS=[
  'République française','Royaume de France','Premier Empire','Second Empire','État français (Vichy)','Royaume de Grande-Bretagne','Royaume-Uni','Empire espagnol','Royaume d’Italie','Union latine','Saint-Empire romain germanique','République de Venise','Royaume de Naples','Royaume de Prusse','Empire allemand','Empire austro-hongrois','Empire russe','Empire ottoman','URSS','RDA','RFA','Yougoslavie','Tchécoslovaquie',
  'Empire romain','République romaine','Grèce antique','Empire byzantin','Empire sassanide','Empire achéménide','Carthage','Égypte ptolémaïque',

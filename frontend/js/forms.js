@@ -39,7 +39,7 @@ function promptModal(title,body,okAct,okLabel='Valider',data=''){openModal(`<for
 /* ---------- formulaire d'édition ---------- */
 let formDraft=null;
 /* formulaire court : ces champs, plus tous ceux qui sont déjà remplis */
-const FORM_MAIN=new Set(['type','country','issuer','denomination','currency','year','ruler','mint','metal','weight','diameter','material','size','serial','portrait','vignette','grade','qty','storage','target','priority','anecdote','notes']);
+const FORM_MAIN=new Set(['marks','todo','type','country','issuer','denomination','currency','year','ruler','mint','metal','weight','diameter','material','size','serial','portrait','vignette','grade','qty','storage','target','priority','anecdote','notes']);
 const filled=v=>!isEmpty(v)&&v!==false&&!(Array.isArray(v)&&!v.length);
 /* brouillon : le texte saisi est gardé dans ce navigateur jusqu'à l'enregistrement ou l'annulation (pas les nouvelles photos) */
 let FORM_DR=null;
@@ -87,7 +87,7 @@ async function openForm(id,preset){
  renderForm(true);
 }
 function fieldHTML(f,it){
- const v=it[f.key],n=esc(f.key),wide=(f.type==='textarea'||f.type==='markdown'||f.type==='catalogs')?' wide':'';let inp;
+ const v=it[f.key],n=esc(f.key),wide=(f.type==='textarea'||f.type==='markdown'||f.type==='catalogs'||f.type==='marks')?' wide':'';let inp;
  const ph=f.ph?` placeholder="${esc(f.ph)}"`:'';
  switch(f.type){
   case'select':inp=`<select name="${n}" ${f.key==='type'?'data-ch="formrefresh"':''}>${f.key==='type'?'':'<option value="">—</option>'}${optionsOf(f).map(([val,l])=>`<option value="${esc(val)}" ${String(v??'')===String(val)?'selected':''}>${esc(l)}</option>`).join('')}</select>`;break;
@@ -97,6 +97,7 @@ function fieldHTML(f,it){
   case'textarea':inp=`<textarea name="${n}" rows="3">${esc(v??'')}</textarea>`;break;
   case'markdown':inp=`<textarea name="${n}" rows="6" data-md="1" placeholder="Markdown : **gras**, *italique*, listes, [liens](https://…), > citation, formules $Ag_{925}$">${esc(v??'')}</textarea><div class="mdp md">${v?md(v):''}</div>`;break;
   case'catalogs':inp=state.catalogs.length?`<div class="chips">${state.catalogs.map(c=>`<label class="chk chip ${(v||[]).includes(c.id)?'acc':''}"><input type="checkbox" name="cats" value="${c.id}" ${(v||[]).includes(c.id)?'checked':''}> ${esc(c.name)}${c.kind==='coffret'?' (coffret)':''}</label>`).join('')}</div>`:'<small class="hint">Aucun catalogue pour l’instant : créez-en depuis l’onglet Catalogues.</small>';break;
+  case'marks':inp=marksInput(v);break;
   case'date':inp=`<input type="date" name="${n}" value="${esc(v??'')}">`;break;
   case'url':inp=`<input type="url" name="${n}" value="${esc(v??'')}" placeholder="https://…">`;break;
   case'path':inp=`<div class="pair"><input type="text" name="${n}" value="${esc(normPath(v))}"${ph} list="dl_storages" autocomplete="off"><button type="button" class="btn sm" data-act="stPick">${ic('folder',15)} Parcourir</button></div><small class="hint" id="pathHint">${pathHint(v)}</small>`;break;
@@ -127,6 +128,7 @@ function collectForm(){
  it.status=form.elements._status.value;
  visibleFields(it).forEach(f=>{
   if(f.type==='catalogs'){if(!$('input[name=cats]',form))return;it.cats=$$('input[name=cats]:checked',form).map(x=>x.value);return}
+  if(f.type==='marks'){if(!$('input[name=marks]',form))return;it.marks=$$('input[name=marks]:checked',form).map(x=>x.value);return}
   const el=form.elements[f.key];if(!el)return;let v;
   if(f.type==='checkbox')v=el.checked;
   else if(f.type==='number'||f.type==='money')v=el.value===''?null:parseFloat(el.value);
