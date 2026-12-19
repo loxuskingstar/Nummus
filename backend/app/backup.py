@@ -116,7 +116,7 @@ def integrity() -> dict:
                 continue
             s = used.setdefault(uid, set())
             for m in (it.get("imgs") or []) + (it.get("docs") or []):
-                if isinstance(m, dict) and m.get("id"):
+                if isinstance(m, dict) and m.get("id") and not str(m["id"]).startswith("nmw_"):   # nmw_ : photo liée (numista.com)
                     s.add(m["id"])
         orphans = [(u, i) for u, i in c.execute("SELECT user_id,id FROM images") if i not in used.get(u, set())]
         missing = sum(1 for u, s in used.items() for i in s if not c.execute("SELECT 1 FROM images WHERE user_id=? AND id=?", (u, i)).fetchone())

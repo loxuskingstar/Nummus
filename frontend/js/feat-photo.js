@@ -78,11 +78,16 @@ async function nmPictures(type,it,force){
  const want=[['front',po,o],['back',pr,r]].filter(([role,u])=>u&&!it.imgs.some(m=>m.role===role));
  if(!want.length)return 0;
  const got=[];
- let why='';
- for(const[role,u,s]of want){try{got.push([role,s,await packCanvas(await blobCanvas(await N.picture(u)),false)])}catch(e){why=e.message;console.warn('photo Numista',u,e)}}
+ let why='';const linked=[];
+ for(const[role,u,s]of want){
+  if(!NMDL.blocked){try{got.push([role,s,await packCanvas(await blobCanvas(await N.picture(u)),false)]);continue}catch(e){why=e.message;console.info('photo Numista non téléchargée, affichage depuis numista.com',u,e.message);if(/403|refus|indisponible/i.test(why))NMDL.blocked=true}}
+  /* Numista (Cloudflare) refuse les téléchargements hors navigateur : la photo est alors affichée depuis numista.com */
+  try{await loadImage(u);linked.push([role,s,u])}catch(e){console.warn('photo Numista illisible',u)}
+ }
  if(formDraft!==it)return 0;
- if(!got.length){toast('Photos Numista non téléchargées'+(CONFIG.storage==='rest'?(why?` : ${why}`:''):' : passez par le serveur Nummus pour les récupérer'));return 0}
+ if(!got.length&&!linked.length){toast('Photos Numista inaccessibles'+(why?` : ${why}`:''));return 0}
  collectForm();got.forEach(([role,s,p])=>pushDraftImage(p,null,{role,src:'numista',cr:N.credit(s)}));
+ linked.forEach(([role,s,u])=>{const id='nmw_'+uid();IMGURL.set(id,u);it.imgs.push({id,role,src:'numista',url:u,cr:N.credit(s),_c:u})});got.push(...linked);
  const a=it.imgs,i=a.findIndex(m=>m.role==='front');if(i>0)a.unshift(a.splice(i,1)[0]);
  renderForm();toast(`${got.length>1?(it.type==='note'?'Recto et verso':'Avers et revers'):roleLabel(it,got[0][0])} : photo Numista ajoutée, remplacez-la par la vôtre quand vous voulez`);
  return got.length;
@@ -103,7 +108,7 @@ function nmNum(v){
  const m=s.match(/numista\.com\/(?:catalogue\/[a-z_-]*?)?(\d{1,8})(?:\.html)?(?:[/?#]|$)/i)||s.match(/^(?:N\s*°?\s*#?|#)?\s*(\d{1,8})$/i);
  return m?m[1]:'';
 }
-const NMQ={last:''};
+const NMQ={last:''},NMDL={blocked:false};
 function nmAuto(t){
  const n=nmNum(t.value);if(!n){if(t.value.trim())toast('N# Numista non reconnu : collez le numéro ou l’adresse de la page');return}
  t.value=n;if(NMQ.last===n&&formDraft&&formDraft.numista===n)return;NMQ.last=n;ACT.numista();

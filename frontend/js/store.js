@@ -152,14 +152,20 @@ let Store=null,persistent=true;
 const IMGURL=new Map(),DRAFT=new Map(),COVER_MAX=240;
 const blobToData=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)});
 const dataToBlob=async d=>(await fetch(d)).blob();
-const imgSync=id=>IMGURL.get(id)||'';
+/* photo liée (affichée depuis numista.com, que le serveur ne peut pas télécharger) : son adresse est dans la fiche */
+const NM_HOST=/^https:\/\/([a-z0-9-]+\.)*numista\.com\//i;
+function remoteImg(id){
+ if(!/^nmw_/.test(String(id)))return'';const find=l=>{for(const it of l||[])for(const m of it&&it.imgs||[])if(m.id===id&&NM_HOST.test(m.url||''))return m.url;return''};
+ const u=find([typeof formDraft!=='undefined'&&formDraft])||find(state.items);if(u)IMGURL.set(id,u);return u;
+}
+const imgSync=id=>IMGURL.get(id)||remoteImg(id);
 async function imgURL(id){
- if(IMGURL.has(id))return IMGURL.get(id);
+ if(IMGURL.has(id))return IMGURL.get(id);if(remoteImg(id))return IMGURL.get(id);
  let b=DRAFT.get(id);if(!b){try{b=await Store.images.get(state.userId,id)}catch(e){}}
  if(!b)return'';const u=URL.createObjectURL(b);IMGURL.set(id,u);return u;
 }
 const preload=ids=>Promise.all(ids.map(imgURL));
-function forgetImg(id){const u=IMGURL.get(id);if(u)URL.revokeObjectURL(u);IMGURL.delete(id);DRAFT.delete(id)}
+function forgetImg(id){const u=IMGURL.get(id);if(u&&u.startsWith('blob:'))URL.revokeObjectURL(u);IMGURL.delete(id);DRAFT.delete(id)}
 async function coverOf(blob){const u=URL.createObjectURL(blob);try{const im=await loadImage(u),c=scaled(toCanvas(im,COVER_MAX*2),COVER_MAX);return coverEnc(c)}finally{URL.revokeObjectURL(u)}}
 function coverEnc(c){const w=c.toDataURL('image/webp',.8);return w.startsWith('data:image/webp')?w:c.toDataURL('image/png')}
 /* migre une fiche : anciennes clés front/back/frontT/backT et images embarquées (data) -> Blob Store */
@@ -187,8 +193,8 @@ const strCut=(v,n)=>String(v??'').slice(0,n);
 const sanitizeItem=it=>{
  const o={...it};delete o.userId;delete o._rev;delete o._base;
  o.id=safeId(o.id);o.type=o.type==='note'?'note':'coin';o.status=o.status==='wish'?'wish':'owned';o.created=+o.created||Date.now();
- if(o.cover&&!/^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/.test(String(o.cover)))o.cover='';
- if(Array.isArray(o.imgs))o.imgs=o.imgs.map(m=>{if(!m||typeof m!=='object')return m;const x={...m};if(x.src!=='numista')delete x.src;if('cr' in x)x.cr=strCut(x.cr,200);return x});
+ if(o.cover&&!/^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/.test(String(o.cover))&&!NM_HOST.test(String(o.cover)))o.cover='';
+ if(Array.isArray(o.imgs))o.imgs=o.imgs.map(m=>{if(!m||typeof m!=='object')return m;const x={...m};if(x.src!=='numista')delete x.src;if('cr' in x)x.cr=strCut(x.cr,200);if('url' in x&&!NM_HOST.test(String(x.url)))delete x.url;return x});
  if('marks' in o)o.marks=Array.isArray(o.marks)?o.marks.filter(x=>SAFE_ID.test(String(x))).slice(0,20).map(String):[];
  if('todo' in o)o.todo=strCut(o.todo,4000);
  if('pins' in o)o.pins=objList(o.pins,p=>{const x=numIn(p.x,0,100),y=numIn(p.y,0,100);return x===null||y===null?null:{id:safeId(p.id),m:strCut(p.m,128),x,y,t:strCut(p.t,300),...(p.h?{h:strCut(p.h,80)}:{}),...(/^[a-z]{1,12}$/.test(p.c||'')?{c:p.c}:{})}});

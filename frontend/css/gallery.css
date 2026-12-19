@@ -97,7 +97,8 @@ button.gslot.add{font:inherit}
 .ifm .fsub{width:100%;justify-content:center;margin-top:6px}
 .ifmore{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:11px;margin:4px 0 12px;border-radius:14px;border:1px dashed var(--border-strong);background:none;color:var(--text);font:inherit;font-size:14px;cursor:pointer}
 .ifmore:hover{border-color:var(--accent)}
-.ifoot{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px -24px -24px;padding:14px 24px;border-top:1px solid var(--border);background:var(--surface-strong);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:0 0 var(--r-xl) var(--r-xl)}
+.modal:has(>.ifm){max-height:calc(100dvh - 8vh);overflow:auto;overscroll-behavior:contain}
+.ifoot{position:sticky;bottom:-24px;z-index:3;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px -24px -24px;padding:14px 24px;border-top:1px solid var(--border);background:var(--surface-strong);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:0 0 var(--r-xl) var(--r-xl)}
 .ifoot .sp{flex:1}
 .ifoot .ifs{display:none}
 @media (max-width:760px){

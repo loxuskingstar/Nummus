@@ -245,7 +245,7 @@ function exportCrop(){
   paint(x,out.width,out.height,sc*f,f)}
   return packCanvas(out,crop.shape==='circle');
 }
-const canvasBlob=(c,type,q)=>new Promise(res=>c.toBlob(res,type,q));
+const canvasBlob=(c,type,q)=>new Promise(res=>{try{c.toBlob(res,type,q)}catch(e){toast('Image impossible à produire : une photo affichée depuis Numista ne peut pas être reprise');res(null)}});
 async function packCanvas(c,alpha){
  const f=scaled(c,IMG_FULL);let src=f;
  if(!alpha){src=document.createElement('canvas');src.width=f.width;src.height=f.height;const x=src.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,src.width,src.height);x.drawImage(f,0,0)}
@@ -257,7 +257,7 @@ const roleLabel=(it,r)=>r==='front'?(it.type==='note'?'Recto':'Avers'):r==='back
 /* x.own : la photo de l'utilisateur remplace une image Numista (le crédit part avec elle) ; x.src/x.cr : origine et crédit */
 function pushDraftImage(r,idx,x={}){
  const it=formDraft,id='im_'+uid();DRAFT.set(id,r.blob);IMGURL.set(id,URL.createObjectURL(r.blob));
- if(idx!=null&&it.imgs[idx]){const o={...it.imgs[idx],id,_c:r.cover};if(x.own){delete o.src;delete o.cr}it.imgs[idx]=o;return id}
+ if(idx!=null&&it.imgs[idx]){const o={...it.imgs[idx],id,_c:r.cover};if(x.own){delete o.src;delete o.cr;delete o.url}it.imgs[idx]=o;return id}
  const role=x.role||(!it.imgs.some(m=>m.role==='front')?'front':!it.imgs.some(m=>m.role==='back')?'back':'other');
  it.imgs.push({id,role,_c:r.cover,...(x.src?{src:x.src,cr:x.cr||''}:{})});return id;
 }
@@ -271,7 +271,7 @@ function galleryHTML(it){
  const face=r=>{const i=imgs.findIndex(m=>m.role===r),m=imgs[i],lab=roleLabel(it,r);
   if(!m)return `<div class="gface empty"><span class="gflab">${lab}</span>${ic(note?'note':'coin',30)}<div class="gfadd"><button type="button" class="btn sm primary" data-act="camOpen" data-face="${r}">${ic('camera',14)} Photographier</button><label class="btn sm">${ic('image',14)} Importer<input type="file" accept="image/*" hidden data-ch="photoFace" data-face="${r}"></label></div></div>`;
   return `<div class="gface${m.src==='numista'?' nm':''}"><img src="${esc(imgSync(m.id))}" alt="${lab}"><span class="gflab">${lab}</span>${m.src==='numista'?`<span class="nmbadge" title="${esc(m.cr||'Photo du catalogue Numista')}">Numista</span>`:''}
-  <div class="gfbar">${m.src==='numista'?`<button type="button" class="btn sm primary" data-act="photoRepl" data-i="${i}">${ic('camera',14)} Ma photo</button>`:`<button type="button" class="gbtn" data-act="photoRepl" data-i="${i}" title="Remplacer" aria-label="Remplacer">${ic('camera',15)}</button>`}<button type="button" class="gbtn" data-act="recrop" data-i="${i}" title="Cadrer / pivoter" aria-label="Cadrer">${ic('crop',15)}</button><button type="button" class="gbtn" data-act="rmphoto" data-i="${i}" title="Retirer" aria-label="Retirer">${ic('trash',15)}</button></div></div>`};
+  <div class="gfbar">${m.src==='numista'?`<button type="button" class="btn sm primary" data-act="photoRepl" data-i="${i}">${ic('camera',14)} Ma photo</button>`:`<button type="button" class="gbtn" data-act="photoRepl" data-i="${i}" title="Remplacer" aria-label="Remplacer">${ic('camera',15)}</button>`}${m.url?'':`<button type="button" class="gbtn" data-act="recrop" data-i="${i}" title="Cadrer / pivoter" aria-label="Cadrer">${ic('crop',15)}</button>`}<button type="button" class="gbtn" data-act="rmphoto" data-i="${i}" title="Retirer" aria-label="Retirer">${ic('trash',15)}</button></div></div>`};
  const rest=imgs.map((m,i)=>[m,i]).filter(([m])=>m.role!=='front'&&m.role!=='back');
  const swap=imgs.some(m=>m.role==='front')||imgs.some(m=>m.role==='back');
  return `<div class="gfaces">${face('front')}${swap?`<button type="button" class="gswap" data-act="imgSwap" title="Inverser ${roleLabel(it,'front').toLowerCase()} et ${roleLabel(it,'back').toLowerCase()}" aria-label="Inverser les faces">${ic('repeat',15)}</button>`:'<span></span>'}${face('back')}</div>
