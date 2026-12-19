@@ -109,11 +109,11 @@ function fieldHTML(f,it){
 }
 function renderForm(first){
  const it=formDraft,all=visibleFields(it),full=!!state.settings.formFull,fs=full?all:all.filter(f=>f.custom||FORM_MAIN.has(f.key)||filled(it[f.key])),old=$('#modal .modal');const sc=old?old.scrollTop:0;
- const secs=GROUPS.filter(g=>fs.some(f=>f.group===g)).map(g=>`<fieldset><legend>${g}</legend><div class="fgrid">${fs.filter(f=>f.group===g).map(f=>fieldHTML(f,it)).join('')}</div></fieldset>`).join('');
+ const fs2=fs.filter(f=>f.key!=='numista'),secs=GROUPS.filter(g=>fs2.some(f=>f.group===g)).map(g=>`<fieldset><legend>${g}</legend><div class="fgrid">${fs2.filter(f=>f.group===g).map(f=>fieldHTML(f,it)).join('')}</div></fieldset>`).join('');
  const isNew=!state.items.some(i=>i.id===it.id);
  openModal(`<form id="itemForm" autocomplete="off"><div class="mhead"><h2>${isNew?'Nouvelle entrée':'Modifier l’entrée'}</h2><button type="button" class="x" data-act="close" aria-label="Fermer">${ic('x',22)}</button></div>
- <div class="actions" style="margin-bottom:14px;justify-content:space-between"><div class="fld" style="min-width:240px"><label>Cette entrée est</label><select name="_status" data-ch="formrefresh"><option value="owned" ${it.status!=='wish'?'selected':''}>Dans ma collection</option><option value="wish" ${it.status==='wish'?'selected':''}>Dans ma wishlist</option></select></div>
- <button type="button" class="btn sm" data-act="numista" title="Remplit les champs vides à partir du N# Numista, d’une référence catalogue ou de la dénomination">${ic('refresh',15)} Compléter depuis Numista</button></div>
+ <div class="actions" style="margin-bottom:14px;justify-content:space-between;align-items:flex-end"><div class="fld" style="min-width:240px"><label>Cette entrée est</label><select name="_status" data-ch="formrefresh"><option value="owned" ${it.status!=='wish'?'selected':''}>Dans ma collection</option><option value="wish" ${it.status==='wish'?'selected':''}>Dans ma wishlist</option></select></div>
+ <div class="nmtop"><label for="f_nm">${ic('bolt',14)} N° Numista</label><div class="pair"><input id="f_nm" name="numista" value="${esc(it.numista||'')}" placeholder="N# ou adresse de la page" autocomplete="off" data-ch="nmNum"><button type="button" class="btn sm primary" data-act="numista" title="Remplit les champs vides à partir du N# Numista, sinon d’une référence catalogue ou de la dénomination">${ic('refresh',15)} Compléter</button></div><small class="hint">Collez le numéro ou l’adresse Numista : la fiche se remplit seule.</small></div></div>
  ${FORM_DR?`<div class="notice">${ic('undo',18)}<span style="flex:1">Une saisie non enregistrée du ${esc(new Date(FORM_DR.t).toLocaleString('fr-FR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}))} a été retrouvée${FORM_DR.d.denomination?` : <b>${esc(FORM_DR.d.denomination)}</b>`:''}. Les photos ajoutées ce jour-là ne sont pas conservées.</span><button type="button" class="btn sm primary" data-act="draftUse">Reprendre</button><button type="button" class="btn sm" data-act="draftNo">Ignorer</button></div>`:''}
  <div class="photos">${galleryHTML(it)}</div>
  ${secs}
@@ -126,7 +126,8 @@ function renderForm(first){
 function collectForm(){
  const form=$('#itemForm');if(!form||!formDraft)return;const it=formDraft;
  it.status=form.elements._status.value;
- visibleFields(it).forEach(f=>{
+ {const nm=form.elements.numista;if(nm&&typeof nmNum==='function'){const v=nm.value.trim();it.numista=nmNum(v)||v}}
+ visibleFields(it).forEach(f=>{if(f.key==='numista')return;
   if(f.type==='catalogs'){if(!$('input[name=cats]',form))return;it.cats=$$('input[name=cats]:checked',form).map(x=>x.value);return}
   if(f.type==='marks'){if(!$('input[name=marks]',form))return;it.marks=$$('input[name=marks]:checked',form).map(x=>x.value);return}
   const el=form.elements[f.key];if(!el)return;let v;

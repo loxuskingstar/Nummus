@@ -55,26 +55,61 @@ function nmRank(types,it){
  return[...types.filter(t=>t._fit),...types.filter(t=>!t._fit)];
 }
 async function blobCanvas(b){const u=URL.createObjectURL(b);try{return toCanvas(await loadImage(u))}finally{URL.revokeObjectURL(u)}}
-/* avers et revers du type, seulement pour les faces encore sans photo */
+/* adresse d'image d'une face : selon les réponses, « picture », « picture_url », « image » ou à défaut la miniature ;
+   une adresse relative ou en http est ramenée à https://…numista.com */
+function nmPicUrl(s){
+ if(!s)return'';let u=typeof s==='string'?s:s.picture||s.picture_url||s.image||s.photo||s.thumbnail||'';
+ if(u&&typeof u==='object')u=u.url||u.original||u.large||'';u=String(u||'').trim();
+ if(u.startsWith('//'))u='https:'+u;else if(u.startsWith('/'))u='https://en.numista.com'+u;else u=u.replace(/^http:\/\//i,'https://');
+ return /^https:\/\/([a-z0-9-]+\.)*numista\.com\//i.test(u)?u:'';
+}
+/* la fiche du type n'a pas d'image : les résultats de recherche portent souvent obverse_thumbnail / reverse_thumbnail */
+async function nmSearchPics(type){
+ try{const N=Integrations.numista,c=N.isNote(type)?'banknote':'coin',r=await N.req(`/types?q=${encodeURIComponent(type.title||'')}&category=${c}&count=50&lang=fr`);
+  const t=(r.types||[]).find(x=>String(x.id)===String(type.id));return t?{o:nmPicUrl(t.obverse_thumbnail),r:nmPicUrl(t.reverse_thumbnail)}:null}catch(e){return null}
+}
+/* avers et revers du type, seulement pour les faces encore sans photo. Renvoie le nombre ajouté, -1 si Numista n'a aucune image */
 async function nmPictures(type,it,force){
  if(!type||(!force&&!nmPicsOn()))return 0;const N=Integrations.numista,o=type.obverse,r=type.reverse;
- const want=[['front',o],['back',r&&o&&r.picture===o.picture?null:r]].filter(([role,s])=>s&&s.picture&&!it.imgs.some(m=>m.role===role));
+ let po=nmPicUrl(o)||nmPicUrl(type.obverse_picture)||nmPicUrl(type.obverse_thumbnail),pr=nmPicUrl(r)||nmPicUrl(type.reverse_picture)||nmPicUrl(type.reverse_thumbnail);
+ if(!po&&!pr){const s=await nmSearchPics(type);if(s){po=s.o;pr=s.r}}
+ if(!po&&!pr){console.info('Numista : aucune image dans la réponse du type',type.id,{obverse:o,reverse:r,keys:Object.keys(type)});return -1}
+ if(pr===po)pr='';
+ const want=[['front',po,o],['back',pr,r]].filter(([role,u])=>u&&!it.imgs.some(m=>m.role===role));
  if(!want.length)return 0;
  const got=[];
- for(const[role,s]of want){try{got.push([role,s,await packCanvas(await blobCanvas(await N.picture(s.picture)),false)])}catch(e){console.warn('photo Numista',e)}}
+ for(const[role,u,s]of want){try{got.push([role,s,await packCanvas(await blobCanvas(await N.picture(u)),false)])}catch(e){console.warn('photo Numista',u,e)}}
  if(formDraft!==it)return 0;
- if(!got.length){toast('Photos Numista indisponibles'+(CONFIG.storage==='rest'?'':' : passez par le serveur Nummus pour les récupérer'));return 0}
+ if(!got.length){toast('Photos Numista trouvées mais pas téléchargées'+(CONFIG.storage==='rest'?' : voir le journal du serveur':' : passez par le serveur Nummus pour les récupérer'));return 0}
  collectForm();got.forEach(([role,s,p])=>pushDraftImage(p,null,{role,src:'numista',cr:N.credit(s)}));
  const a=it.imgs,i=a.findIndex(m=>m.role==='front');if(i>0)a.unshift(a.splice(i,1)[0]);
- renderForm();toast(`${got.length>1?'Avers et revers':roleLabel(it,got[0][0])} : photo Numista ajoutée, remplacez-la par la vôtre quand vous voulez`);
+ renderForm();toast(`${got.length>1?(it.type==='note'?'Recto et verso':'Avers et revers'):roleLabel(it,got[0][0])} : photo Numista ajoutée, remplacez-la par la vôtre quand vous voulez`);
  return got.length;
 }
 ACT.nmPics=async()=>{
- collectForm();const it=formDraft,n=String(it&&it.numista||'').replace(/\D/g,'');if(!n)return;
+ collectForm();const it=formDraft,n=nmNum(it&&it.numista);if(!n)return;
  if(!Integrations.numista.ready()){toast('Ajoutez votre clé API Numista dans Réglages > Intégrations');return}
  toast('Récupération des photos Numista…');
- try{if(!await nmPictures(await Integrations.numista.getType(n),it,true)&&formDraft===it)toast('Pas de photo à ajouter')}catch(e){toast('Numista indisponible ('+e.message+')')}
+ try{const k=await nmPictures(await Integrations.numista.getType(n),it,true);if(formDraft!==it)return;
+  if(k<0)toast(`Numista ne fournit aucune photo pour le N# ${n} : ajoutez la vôtre`);else if(!k)toast('Les deux faces ont déjà une photo')}
+ catch(e){toast('Numista indisponible ('+e.message+')')}
 };
+
+/* ---------- N# Numista en tête du formulaire : coller le numéro ou l'adresse de la page suffit ---------- */
+/* « 201686 », « N# 201686 », « https://fr.numista.com/catalogue/note201686.html », « https://en.numista.com/201686 » → 201686 */
+function nmNum(v){
+ const s=String(v??'').trim();if(!s)return'';
+ const m=s.match(/numista\.com\/(?:catalogue\/[a-z_-]*?)?(\d{1,8})(?:\.html)?(?:[/?#]|$)/i)||s.match(/^(?:N\s*°?\s*#?|#)?\s*(\d{1,8})$/i);
+ return m?m[1]:'';
+}
+const NMQ={last:''};
+function nmAuto(t){
+ const n=nmNum(t.value);if(!n){if(t.value.trim())toast('N# Numista non reconnu : collez le numéro ou l’adresse de la page');return}
+ t.value=n;if(NMQ.last===n&&formDraft&&formDraft.numista===n)return;NMQ.last=n;ACT.numista();
+}
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='f_nm'){e.preventDefault();nmAuto(e.target)}});
+document.addEventListener('paste',e=>{if(e.target.id==='f_nm')setTimeout(()=>nmAuto(e.target),0)});
+CH.nmNum=t=>{if(nmNum(t.value)&&nmNum(t.value)!==NMQ.last)nmAuto(t)};
 ACT.nmPicsToggle=t=>{state.settings.numista.pics=t.checked;savePrefs()};
 
 /* ---------- prise de vue ---------- */

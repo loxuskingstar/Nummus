@@ -70,7 +70,7 @@ const ACT={
  numista:async()=>{collectForm();const it=formDraft;
   if(!Integrations.numista.ready()){toast('Ajoutez votre clé API Numista dans Réglages > Intégrations');return}
   toast('Interrogation de Numista…');
-  try{const n=String(it.numista||'').replace(/\D/g,'');
+  try{const n=nmNum(it.numista);
    if(n){await applyNumista(await Integrations.numista.getType(n));return}
    const res=nmRank(await Integrations.numista.lookup(it),it);
    if(!res.length){toast('Aucun résultat sur Numista');return}
@@ -151,7 +151,7 @@ async function applyNumista(type){
  const N=Integrations.numista,it=formDraft;if(!it)return;collectForm();
  if(N.isNote(type)&&!state.items.some(i=>i.id===it.id))it.type='note';
  const n=fillEmpty(N.map(type));
- renderForm();nmPictures(type,it);toast(n?`${pl(n,'champ complété','champs complétés')} depuis Numista`:'Tous les champs étaient déjà remplis');
+ renderForm();nmPictures(type,it).then(k=>{if(k<0&&formDraft===it)setTimeout(()=>toast('Numista ne fournit pas de photo pour ce type : ajoutez la vôtre'),1800)});toast(n?`${pl(n,'champ complété','champs complétés')} depuis Numista`:'Tous les champs étaient déjà remplis');
  let iss=[];try{iss=await N.issues(type.id)}catch(e){console.warn('millésimes Numista',e);return}
  if(formDraft!==it)return;collectForm();
  if(hasYear(it)){const y=iss.filter(i=>N.issueYear(i)===+it.year);if(y.length)iss=y}

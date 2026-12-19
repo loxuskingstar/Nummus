@@ -49,3 +49,17 @@ test('statuts et reste à faire : filtre et recherche', () => {
   assert.equal(m({ q: 'is:afaire' }, { todo: 'photo de la tranche' }), true);
   assert.equal(m({ q: 'afaire:tranche' }, { todo: 'photo de la tranche' }), true);
 });
+test('Numista : N# collé (numéro ou adresse) et adresses d’image', () => {
+  const src = fs.readFileSync(path.join(dir, 'feat-photo.js'), 'utf8');
+  for (const name of ['nmPicUrl', 'nmNum']) vm.runInContext(src.match(new RegExp('function ' + name + '[\\s\\S]*?\\r?\\n}\\r?\\n'))[0], ctx);
+  assert.equal(run("nmNum('201686')"), '201686');
+  assert.equal(run("nmNum(' N# 201686 ')"), '201686');
+  assert.equal(run("nmNum('https://fr.numista.com/catalogue/note201686.html')"), '201686');
+  assert.equal(run("nmNum('https://en.numista.com/catalogue/pieces2086.html#issues')"), '2086');
+  assert.equal(run("nmNum('https://en.numista.com/201686')"), '201686');
+  assert.equal(run("nmNum('P 115')"), '');
+  assert.equal(run("nmPicUrl({picture:'https://en.numista.com/catalogue/photos/a.jpg'})"), 'https://en.numista.com/catalogue/photos/a.jpg');
+  assert.equal(run("nmPicUrl({thumbnail:'/catalogue/photos/b-180.jpg'})"), 'https://en.numista.com/catalogue/photos/b-180.jpg');
+  assert.equal(run("nmPicUrl('http://fr.numista.com/x.jpg')"), 'https://fr.numista.com/x.jpg');
+  assert.equal(run("nmPicUrl({picture:'https://evil.example/x.jpg'})"), '');
+});
