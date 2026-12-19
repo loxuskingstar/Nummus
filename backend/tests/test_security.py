@@ -267,3 +267,31 @@ def test_numista_image_only_from_numista(tmp_path, monkeypatch):
                     "https://user@en.numista.com/a.jpg", "https://en.numista.com:8443/a.jpg", "file:///etc/passwd"):
             assert c.get("/api/numista-image", params={"u": bad}).status_code == 400, bad
         assert len(urls) == 1
+
+
+def test_numista_image_redirects_stay_on_numista(tmp_path, monkeypatch):
+    m = load_app(tmp_path)
+    hops = {"https://en.numista.com/a.jpg": "https://www.numista.com/b.jpg",
+            "https://en.numista.com/evil.jpg": "https://evil.example/x.jpg"}
+
+    class Stream:
+        def __init__(self, url):
+            loc = hops.get(url)
+            self.status_code = 302 if loc else 200
+            self.headers = {"location": loc} if loc else {"content-type": "image/png"}
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+        async def aiter_bytes(self):
+            yield b"\x89PNG"
+
+    class Client:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): pass
+        def stream(self, method, url, **k): return Stream(url)
+
+    monkeypatch.setattr(m["routes"].httpx, "AsyncClient", Client)
+    with TestClient(m["main"].app) as c:
+        assert c.get("/api/numista-image", params={"u": "https://en.numista.com/a.jpg"}).status_code == 200
+        r = c.get("/api/numista-image", params={"u": "https://en.numista.com/evil.jpg"})
+        assert r.status_code == 502 and "hors de numista.com" in r.json()["detail"]

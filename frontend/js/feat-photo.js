@@ -78,9 +78,10 @@ async function nmPictures(type,it,force){
  const want=[['front',po,o],['back',pr,r]].filter(([role,u])=>u&&!it.imgs.some(m=>m.role===role));
  if(!want.length)return 0;
  const got=[];
- for(const[role,u,s]of want){try{got.push([role,s,await packCanvas(await blobCanvas(await N.picture(u)),false)])}catch(e){console.warn('photo Numista',u,e)}}
+ let why='';
+ for(const[role,u,s]of want){try{got.push([role,s,await packCanvas(await blobCanvas(await N.picture(u)),false)])}catch(e){why=e.message;console.warn('photo Numista',u,e)}}
  if(formDraft!==it)return 0;
- if(!got.length){toast('Photos Numista trouvées mais pas téléchargées'+(CONFIG.storage==='rest'?' : voir le journal du serveur':' : passez par le serveur Nummus pour les récupérer'));return 0}
+ if(!got.length){toast('Photos Numista non téléchargées'+(CONFIG.storage==='rest'?(why?` : ${why}`:''):' : passez par le serveur Nummus pour les récupérer'));return 0}
  collectForm();got.forEach(([role,s,p])=>pushDraftImage(p,null,{role,src:'numista',cr:N.credit(s)}));
  const a=it.imgs,i=a.findIndex(m=>m.role==='front');if(i>0)a.unshift(a.splice(i,1)[0]);
  renderForm();toast(`${got.length>1?(it.type==='note'?'Recto et verso':'Avers et revers'):roleLabel(it,got[0][0])} : photo Numista ajoutée, remplacez-la par la vôtre quand vous voulez`);

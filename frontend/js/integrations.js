@@ -13,7 +13,7 @@ const Integrations={
   async picture(url){
    if(!/^https:\/\/([a-z0-9-]+\.)*numista\.com\//i.test(url||''))throw new Error('adresse refusée');
    const r=CONFIG.storage==='rest'?await fetch(CONFIG.api.baseUrl+'/numista-image?u='+encodeURIComponent(url)):await fetch(url,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer'});
-   if(!r.ok)throw new Error(`HTTP ${r.status}`);const b=await r.blob();if(!/^image\//.test(b.type))throw new Error('pas une image');return b;
+   if(!r.ok){let d='';try{d=(await r.json()).detail||''}catch(e){}throw new Error(d||`HTTP ${r.status}`)}const b=await r.blob();if(!/^image\//.test(b.type))throw new Error('pas une image');return b;
   },
   /* crédit d'une face : « © auteur · licence » */
   credit(s){if(!s)return'';return[s.picture_copyright?'© '+s.picture_copyright:'',s.picture_license_name].filter(Boolean).join(' · ').slice(0,200)||'Numista'},

@@ -1,6 +1,7 @@
 """API REST — contrat attendu par RestAdapter (frontend/js/store.js)."""
 import hashlib
 import json
+import logging
 import re
 import secrets
 import time
@@ -529,24 +530,45 @@ def numista_image_url(u: str) -> str:
     return u
 
 
+_numista_log = logging.getLogger("nummus.numista")
+NUMISTA_IMG_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; Nummus)", "Accept": "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8",
+                       "Referer": "https://en.numista.com/"}
+
+
 @router.get("/numista-image")
 async def numista_image(u: str):
     """Télécharge une photo du catalogue Numista (avers/revers d'un type) pour l'enregistrer dans la fiche : le
-    navigateur ne peut pas la lire lui-même (CORS). Pas de redirection suivie, taille et type bornés."""
-    numista_image_url(u)
+    navigateur ne peut pas la lire lui-même (CORS). Redirections suivies seulement vers numista.com (3 au plus),
+    taille et type bornés ; la cause d'un échec est écrite dans le journal (logs/nummus.log) et renvoyée."""
+    from urllib.parse import urljoin
+    url = numista_image_url(u)
+
+    def fail(code: int, why: str):
+        _numista_log.warning("photo Numista refusée (%s) : %s", why, url)
+        raise HTTPException(code, why)
+
     async with httpx.AsyncClient(timeout=20, follow_redirects=False) as cl:
-        async with cl.stream("GET", u, headers={"User-Agent": "Nummus"}) as r:
-            if r.status_code != 200:
-                raise HTTPException(502, f"Numista a répondu {r.status_code}")
-            mt = r.headers.get("content-type", "").split(";")[0].strip().lower()
-            if mt not in NUMISTA_IMG_TYPES:
-                raise HTTPException(415, "Ce n'est pas une image")
-            buf = bytearray()
-            async for chunk in r.aiter_bytes():
-                buf += chunk
-                if len(buf) > NUMISTA_IMG_MAX:
-                    raise HTTPException(413, "Image trop lourde")
-    return Response(content=bytes(buf), media_type=mt, headers={"Cache-Control": "private, max-age=86400"})
+        for _ in range(4):
+            async with cl.stream("GET", url, headers=NUMISTA_IMG_HEADERS) as r:
+                if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
+                    nxt = urljoin(url, r.headers["location"])
+                    try:
+                        url = numista_image_url(nxt)
+                    except HTTPException:
+                        fail(502, f"redirection hors de numista.com vers {nxt[:200]}")
+                    continue
+                if r.status_code != 200:
+                    fail(502, f"Numista a répondu {r.status_code}")
+                mt = r.headers.get("content-type", "").split(";")[0].strip().lower()
+                if mt not in NUMISTA_IMG_TYPES:
+                    fail(415, f"ce n'est pas une image ({mt or 'type inconnu'})")
+                buf = bytearray()
+                async for chunk in r.aiter_bytes():
+                    buf += chunk
+                    if len(buf) > NUMISTA_IMG_MAX:
+                        fail(413, "image trop lourde")
+                return Response(content=bytes(buf), media_type=mt, headers={"Cache-Control": "private, max-age=86400"})
+    fail(502, "trop de redirections")
 
 
 _prices: dict = {"t": 0.0, "cur": "", "v": None}
