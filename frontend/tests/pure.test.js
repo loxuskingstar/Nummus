@@ -63,3 +63,13 @@ test('Numista : N# collé (numéro ou adresse) et adresses d’image', () => {
   assert.equal(run("nmPicUrl('http://fr.numista.com/x.jpg')"), 'https://fr.numista.com/x.jpg');
   assert.equal(run("nmPicUrl({picture:'https://evil.example/x.jpg'})"), '');
 });
+test('Numista : cadre des photos liées rangé dans l’adresse', () => {
+  const src = fs.readFileSync(path.join(dir, 'feat-photo.js'), 'utf8');
+  vm.runInContext(src.match(/const NMC_RE=[\s\S]*?const nmcUrl=.*\r?\n/)[0], ctx);
+  const u = 'https://en.numista.com/catalogue/photos/a.jpg';
+  assert.equal(run(`nmcUrl('${u}',{s:'c',x:.1,y:.05,w:.8,h:.9})`), u + '#nmc=c,0.1000,0.0500,0.8000,0.9000');
+  assert.equal(run(`JSON.stringify(nmcParse('${u}#nmc=q,0.1000,0.0500,0.8000,0.9000'))`), JSON.stringify({ base: u, c: { s: 'q', x: .1, y: .05, w: .8, h: .9 } }));
+  assert.equal(run(`JSON.stringify(nmcParse('${u}'))`), JSON.stringify({ base: u, c: null }));
+  assert.equal(run(`nmcParse('${u}#nmc=c,0,0,0,0').c`), null);
+  assert.equal(run(`nmcUrl('${u}',null)`), u);
+});

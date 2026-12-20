@@ -42,7 +42,7 @@ const ACT={
  share:t=>openShare(t.dataset.id),
  cropShape:t=>{crop.shape=t.dataset.v;crop.zoom=1;crop.ox=crop.oy=0;const z=$('#cropz');if(z)z.value=1;drawCrop()},
  cropRot:t=>{crop.rot=(crop.rot+(+t.dataset.d)+360)%360;crop.ox=crop.oy=0;drawCrop()},
- cropApply:async()=>{const r=await exportCrop(),d=crop.done;closeModal2();if(d)d(r);else{pushDraftImage(r,crop.idx);renderForm()}},
+ cropApply:async()=>{if(crop.link){const c=nmcFromCrop(),l=crop.link;closeModal2();l(c);return}const r=await exportCrop(),d=crop.done;closeModal2();if(d)d(r);else{pushDraftImage(r,crop.idx);renderForm()}},
  cropAuto:()=>{if(typeof autoFrame==='function'&&autoFrame()){const z=$('#cropz');if(z)z.value=crop.zoom;drawCrop()}else toast('Rien de net à détecter : cadrez à la main')},
  /* affichage */
  viewmode:t=>{state.settings.view=t.dataset.m;savePrefs();render()},

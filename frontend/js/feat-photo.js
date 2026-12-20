@@ -180,3 +180,52 @@ CH.camFile=async e=>{const f=e.files[0];e.value='';if(!f)return;const t=CAM.t;ca
 
 /* crédit des photos Numista dans la visionneuse */
 EXT.lightbox.push({bar:m=>m&&m.src==='numista'?`<span class="muted small lbcr" title="${esc(m.cr||'')}">Photo Numista${m.cr?' · '+esc(m.cr):''}</span>`:''});
+
+/* ---------- cadre des photos Numista liées ----------
+   Numista n’autorise pas la lecture des pixels (pas de CORS) : le cadre est rangé dans l’adresse
+   (#nmc=forme,x,y,l,h en fractions de l’image) et appliqué à l’affichage par clip-path + transform. */
+const NMC_RE=/#nmc=([cqr]),([\d.]+),([\d.]+),([\d.]+),([\d.]+)$/;
+function nmcParse(u){u=String(u||'');const m=u.match(NMC_RE);if(!m)return{base:u.replace(/#.*$/,''),c:null};
+ const[x,y,w,h]=m.slice(2).map(Number);return{base:u.slice(0,m.index),c:w>0&&h>0&&w<=1.5&&h<=1.5?{s:m[1],x,y,w,h}:null}}
+const nmcUrl=(base,c)=>c?`${base}#nmc=${c.s},${[c.x,c.y,c.w,c.h].map(v=>Math.max(0,+v).toFixed(4)).join(',')}`:base;
+/* cadre courant du recadreur -> fractions de l’image ; null pour « Image entière » */
+function nmcFromCrop(){
+ if(crop.shape==='none')return null;
+ const S=$('#cropc').width,{sc,fw,fh}=cropGeom(S),W=crop.src.width,H=crop.src.height;
+ return{s:crop.shape==='circle'?'c':crop.shape==='square'?'q':'r',x:((-fw/2-crop.ox)/sc+W/2)/W,y:((-fh/2-crop.oy)/sc+H/2)/H,w:fw/sc/W,h:fh/sc/H};
+}
+/* l’inverse : replace le recadreur sur un cadre enregistré */
+function nmcInit(c,S){
+ const W=crop.src.width,H=crop.src.height;crop.rot=0;crop.fine=0;
+ crop.shape=c.s==='c'?'circle':c.s==='q'?'square':'rect';if(c.s==='r')crop.ar=Math.max(.4,Math.min(3,c.w*W/(c.h*H)));
+ const[fw,fh]=cropFrame(S),base=Math.max(fw/W,fh/H);crop.zoom=Math.max(1,Math.min(8,fw/(c.w*W)/base));const sc=base*crop.zoom;
+ crop.ox=-((c.x+c.w/2)*W-W/2)*sc;crop.oy=-((c.y+c.h/2)*H-H/2)*sc;
+}
+const _recrop=ACT.recrop;
+ACT.recrop=async t=>{collectForm();const i=+t.dataset.i,m=formDraft.imgs[i];if(!m||!m.url)return _recrop(t);
+ const p=nmcParse(m.url);let im;try{im=await loadImage(p.base)}catch(e){toast('Photo Numista injoignable');return}
+ openCropper(i,toCanvas(im),{init:p.c,link:c=>{m.url=nmcUrl(p.base,c);IMGURL.set(m.id,m.url);m._c=m.url;renderForm()}})};
+/* affichage : toute <img> dont l’adresse porte #nmc= est recadrée (sauf visionneuse et lecture, qui gardent l’image entière) */
+const NMC_SKIP='#lbimg,#lximg,.lxspot';
+function nmcFit(im){
+ if(!im.isConnected){if(nmcRO)nmcRO.unobserve(im);return}
+ const p=nmcParse(im.getAttribute('src'));
+ if(!p.c||im.matches(NMC_SKIP)){if(im.dataset.nmc){im.style.transform=im.style.clipPath=im.style.transformOrigin='';delete im.dataset.nmc}return}
+ const W=im.clientWidth,H=im.clientHeight,Nw=im.naturalWidth,Nh=im.naturalHeight;if(!W||!H||!Nw||!Nh)return;
+ const fit=getComputedStyle(im).objectFit;let kx=W/Nw,ky=H/Nh;
+ if(fit!=='fill'){let k=fit==='cover'?Math.max(kx,ky):fit==='none'?1:Math.min(kx,ky);if(fit==='scale-down')k=Math.min(1,k);kx=ky=k}
+ const{s,x,y,w,h}=p.c,cx=(W-Nw*kx)/2+x*Nw*kx,cy=(H-Nh*ky)/2+y*Nh*ky,cw=w*Nw*kx,ch=h*Nh*ky,r=v=>v.toFixed(2)+'px';
+ /* zone réellement visible : le parent peut rogner une image plus grande que lui */
+ let v0=0,w0=0,v1=W,w1=H;const pa=im.parentElement;
+ if(pa&&im.offsetParent===pa&&getComputedStyle(pa).overflow!=='visible'){v0=Math.max(0,-im.offsetLeft);w0=Math.max(0,-im.offsetTop);v1=Math.min(W,pa.clientWidth-im.offsetLeft);w1=Math.min(H,pa.clientHeight-im.offsetTop);if(v1-v0<8||w1-w0<8){v0=w0=0;v1=W;w1=H}}
+ const k=Math.min((v1-v0)/cw,(w1-w0)/ch);
+ im.style.transformOrigin='0 0';im.style.transform=`translate(${r((v0+v1)/2-k*(cx+cw/2))},${r((w0+w1)/2-k*(cy+ch/2))}) scale(${k.toFixed(4)})`;
+ im.style.clipPath=s==='c'?`ellipse(${r(cw/2)} ${r(ch/2)} at ${r(cx+cw/2)} ${r(cy+ch/2)})`:`inset(${r(cy)} ${r(W-cx-cw)} ${r(H-cy-ch)} ${r(cx)})`;
+ im.dataset.nmc=1;
+}
+const nmcRO=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>es.forEach(e=>nmcFit(e.target))):null;
+function nmcScan(n){
+ if(n.nodeType!==1)return;const l=n.matches('img')?[n]:n.querySelectorAll('img[src*="#nmc="],img[data-nmc]');
+ for(const im of l){if(!im._nmc){if(!/#nmc=/.test(im.getAttribute('src')||'')&&!im.dataset.nmc)continue;im._nmc=1;im.addEventListener('load',()=>nmcFit(im));if(nmcRO)nmcRO.observe(im)}nmcFit(im)}
+}
+if(typeof MutationObserver!=='undefined')new MutationObserver(ms=>{for(const m of ms){if(m.type==='attributes')nmcScan(m.target);else m.addedNodes.forEach(nmcScan)}}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
