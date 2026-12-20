@@ -115,3 +115,8 @@ button.gslot.add{font:inherit}
 .gface{container-type:inline-size}
 @container (max-width:190px){.gface.empty>.ic{display:none}.gfadd{flex-direction:row;justify-content:center;width:auto}.gfadd .btn{font-size:0;gap:0;padding:10px;border-radius:50%}.gfadd .btn .ic{width:18px;height:18px}}
 @media(max-width:640px){.ifoot{bottom:-18px;margin:12px -18px -18px;padding:12px 18px}}
+/* photo du catalogue Numista : pastille discrète, en verre dépoli */
+.nmsrc::after{content:'© Numista';position:absolute;left:8px;bottom:8px;z-index:2;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:600;line-height:1.5;letter-spacing:.03em;color:rgba(255,255,255,.92);background:rgba(12,16,20,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.16);box-shadow:0 1px 4px rgba(0,0,0,.18);pointer-events:none;white-space:nowrap}
+.nmsrc.nmxs::after{display:none}
+.nmsrc.nmsm:not(.nmxs)::after{content:'©';left:3px;bottom:3px;width:15px;height:15px;padding:0;display:grid;place-items:center;font-size:9px;line-height:1}
+@media print{.nmsrc::after{background:none;color:#555;border-color:#bbb;box-shadow:none}}

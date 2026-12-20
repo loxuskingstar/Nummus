@@ -223,9 +223,17 @@ function nmcFit(im){
  im.style.clipPath=s==='c'?`ellipse(${r(cw/2)} ${r(ch/2)} at ${r(cx+cw/2)} ${r(cy+ch/2)})`:`inset(${r(cy)} ${r(W-cx-cw)} ${r(H-cy-ch)} ${r(cx)})`;
  im.dataset.nmc=1;
 }
-const nmcRO=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>es.forEach(e=>nmcFit(e.target))):null;
+const nmcRO=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>es.forEach(e=>{nmcFit(e.target);nmBadge(e.target)})):null;
+/* pastille « © Numista » sur le cadre parent d’une photo du catalogue (sauf là où un crédit existe déjà) */
+const NMB_SKIP='#lbimg,.lxspot,.gface img';
+function nmBadge(im){
+ const on=im.isConnected&&NM_HOST.test(im.getAttribute('src')||'')&&!im.matches(NMB_SKIP),pa=on?im.parentElement:null;
+ if(im._nmp&&im._nmp!==pa){im._nmp.classList.remove('nmsrc','nmsm','nmxs');im._nmp=null}
+ if(!pa)return;if(getComputedStyle(pa).position==='static')pa.style.position='relative';
+ const w=pa.clientWidth||im.clientWidth;pa.classList.add('nmsrc');pa.classList.toggle('nmsm',w<110);pa.classList.toggle('nmxs',w>0&&w<60);im._nmp=pa;
+}
 function nmcScan(n){
- if(n.nodeType!==1)return;const l=n.matches('img')?[n]:n.querySelectorAll('img[src*="#nmc="],img[data-nmc]');
- for(const im of l){if(!im._nmc){if(!/#nmc=/.test(im.getAttribute('src')||'')&&!im.dataset.nmc)continue;im._nmc=1;im.addEventListener('load',()=>nmcFit(im));if(nmcRO)nmcRO.observe(im)}nmcFit(im)}
+ if(n.nodeType!==1)return;const l=n.matches('img')?[n]:n.querySelectorAll('img[src*="#nmc="],img[data-nmc],img[src*="numista.com/"]');
+ for(const im of l){if(!im._nmc){if(!/#nmc=|numista\.com\//.test(im.getAttribute('src')||'')&&!im.dataset.nmc&&!im._nmp)continue;im._nmc=1;im.addEventListener('load',()=>{nmcFit(im);nmBadge(im)});if(nmcRO)nmcRO.observe(im)}nmcFit(im);nmBadge(im)}
 }
 if(typeof MutationObserver!=='undefined')new MutationObserver(ms=>{for(const m of ms){if(m.type==='attributes')nmcScan(m.target);else m.addedNodes.forEach(nmcScan)}}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
