@@ -1,7 +1,7 @@
 'use strict';
 /* ---------- vues : collection, wishlist, dossiers ---------- */
 /* états du plus faible au plus beau, sur une échelle commune (pièces et billets, usages français et anglo-saxons) */
-const GRADE_RANK={m:1,ab:3,ag:3,b:8,g:4,vg:8,f:12,tb:20,vf:20,ttb:40,xf:40,ef:40,sup:55,au:50,spl:62,unc:63,neuf:65,fdc:66,be:67};
+const GRADE_RANK={be:1,m:1,ab:3,ag:3,b:8,g:4,vg:8,f:12,tb:20,vf:20,ttb:40,xf:40,ef:40,sup:55,au:50,spl:62,unc:63,neuf:65,fdc:66};
 function gradeRank(g){
  const s=norm(g).replace(/^(pr\.?|presque)\s*/,''),n=s.match(/\b(\d{1,2})\b/);if(n&&/[a-z]/.test(s)&&+n[1]<=70)return +n[1];
  const m=s.match(/^[a-z]+/);return m&&GRADE_RANK[m[0]]?GRADE_RANK[m[0]]+(/^[a-z]+\s*\+/.test(s)?2:0):-1;
@@ -173,6 +173,7 @@ function fmtField(f,it){
   case'catalogs':return esc(catsOf(it).map(catName).join(', '));
   case'marks':return marksOf(it).map(m=>markPill(m)).join(' ');
   default:{if(f.key==='certified'){const c=certInfo(v);return esc(v)+(c&&c.url?` <a class="btn sm" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${ic('shield',14)} Vérifier (${c.svc})</a>`:'')}
+   if((f.key==='grade'||f.key==='minGrade')&&gradeInfo(v)){const g=gradeInfo(v);return `${esc(v)} <span class="muted" title="${esc(g[1])}">· ${esc(g[0])}, ${esc(g[1])}</span>`}
    if(f.key==='numista'&&/\d/.test(v||'')){const n=String(v).replace(/\D/g,'');return `<a class="link" href="https://fr.numista.com/catalogue/${it.type==='note'?'note':'pieces'}${n}.html" target="_blank" rel="noopener noreferrer">N# ${esc(n)}</a>`}
    return esc(v)}
  }
@@ -212,7 +213,7 @@ async function openDetail(id){
   ${v?'':`<div class="hadd"><input type="date" id="h_d" value="${today()}" aria-label="Date"><input type="number" step="any" id="h_v" placeholder="Valeur (${esc(state.settings.currency)})" aria-label="Valeur"><button class="btn sm" data-act="histAdd" data-id="${it.id}">${ic('plus',14)} Point</button></div>
   ${hist.length?`<details style="margin-top:8px"><summary class="muted small">Gérer les points (${hist.length})</summary>${hist.map((p,i)=>`<div class="hrow"><span>${esc(dateFR(p.date))}</span><b>${fmtMoney(p.value)}</b><button class="x" data-act="histDel" data-id="${it.id}" data-i="${i}" aria-label="Supprimer">${ic('trash',15)}</button></div>`).join('')}</details>`:''}`}</section>`;
  openModal(`<div class="mhead"><div><h2>${esc(it.denomination)}</h2><p class="muted">${esc([it.type==='note'?'Billet':'Pièce',cname(it.country),yearSpan(it),it.attribution].filter(Boolean).join(', '))}${w?' — dans la wishlist':''}</p></div><div class="actions">${v?'':`<button class="x favx ${it.fav?'on':''}" data-act="fav" data-id="${it.id}" title="Favori" aria-label="Favori">${ic(it.fav?'heartf':'heart',20)}</button>`}<button class="x" data-act="share" data-id="${it.id}" title="Partager en image" aria-label="Partager">${ic('share',20)}</button><button class="x" data-act="close" aria-label="Fermer">${ic('x',22)}</button></div></div>
- <div class="dgrid"><div class="dimgs">${mFront?zoomImg(mFront.id,roleLabel(it,mFront.role==='front'?'front':'other'),it.id):`<div class="ph">${ic(it.type==='note'?'note':'coin',56)}</div>`}${mBack?zoomImg(mBack.id,roleLabel(it,'back'),it.id):''}${mRest.length?`<div class="thumbs">${mRest.map(m=>`<button class="tbtn" data-act="lightbox" data-id="${it.id}" data-m="${m.id}"><img src="${esc(imgSync(m.id))}" alt=""><small>${esc(m.cap||roleLabel(it,m.role))}</small></button>`).join('')}</div>`:''}${imgs.length?'<p class="muted small">Survolez pour la loupe · cliquez pour le plein écran</p>':''}</div>
+ <div class="dgrid"><div class="dimgs">${mFront?zoomImg(mFront.id,roleLabel(it,mFront.role==='front'?'front':'other'),it.id):`<div class="ph">${ic(it.type==='note'?'note':'coin',56)}</div>`}${mBack?zoomImg(mBack.id,roleLabel(it,'back'),it.id):''}${mRest.length?`<div class="thumbs">${mRest.map(m=>`<button class="tbtn" data-act="lightbox" data-id="${it.id}" data-m="${m.id}"><img src="${esc(imgSync(m.id))}" alt=""><small>${esc(m.cap||roleLabel(it,m.role))}</small></button>`).join('')}</div>`:''}${imgs.length?`<p class="muted small">${matchMedia('(hover:none)').matches?'Touchez une face pour l’agrandir':'Survolez pour la loupe · cliquez pour le plein écran'}</p>`:''}</div>
  <div>${v?'':marksDetail(it)}${tags.length?`<div class="chips">${tags.map(t=>`<span class="chip acc">${esc(t)}</span>`).join('')}</div>`:''}
  <dl class="facts">${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${r[1]}</dd>`).join('')}</dl>
  ${it.link?`<p><a class="btn sm" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer">${ic('link',15)} Ouvrir le lien</a></p>`:''}

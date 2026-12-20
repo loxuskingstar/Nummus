@@ -202,7 +202,22 @@ const ISSUERS=[
  'Empire du Japon','Shogunat Tokugawa','Dynastie Ming','Dynastie Qing','Empire mongol','Raj britannique','Califat abbasside','Perse safavide',
  'Indochine française','Afrique-Occidentale française','Rhodésie','Zaïre','Ceylan','Confédération sudiste'];
 const METALS=['Or','Or 900‰','Or 916‰','Argent','Argent 835‰','Argent 900‰','Argent 925‰','Bronze','Cuivre','Laiton','Nickel','Cupronickel','Billon','Aluminium','Zinc','Acier','Acier plaqué','Bimétallique','Électrum','Platine','Palladium'];
-const GRADES=['B','TB','TTB','SUP','SPL','FDC','BE','G','VG','F','VF','XF','AU','UNC','MS-60','MS-63','MS-65','PF-65','NEUF'];
+/* grades des pièces, du plus usé au plus beau : code, nom, équivalence et description */
+const GRADE_INFO={
+ 'BE':['Below / très bas','état très dégradé ou hors barème standard, souvent utilisé en dessous de G'],
+ 'G':['Good','≈ B français, forte usure, type et contours principaux encore lisibles'],
+ 'VG':['Very Good','≈ TB français, usure nette, reliefs secondaires et légendes en grande partie lisibles'],
+ 'F':['Fine','≈ TB+ / TTB-, usure modérée, détails fins encore bien présents'],
+ 'VF':['Very Fine','≈ TTB français, légère usure sur les points hauts'],
+ 'XF':['Extremely Fine','≈ SUP français, très faible usure, presque tout le relief est intact'],
+ 'AU':['About Uncirculated','≈ SUP+ / SPL-, infimes traces de circulation ou de manipulation'],
+ 'UNC':['Uncirculated','≈ SPL / FDC, jamais circulé, brillant de frappe d’origine'],
+ 'MS-60':['Mint State 60','non circulé de base, rayures et chocs de sac marqués'],
+ 'MS-63':['Mint State 63','non circulé correct, marques de manipulation limitées'],
+ 'MS-65':['Mint State 65','non circulé de belle qualité, très peu de défauts visibles'],
+ 'PF-65':['Proof 65','frappe spéciale belle épreuve de qualité élevée, champs miroirs']};
+const GRADES=Object.keys(GRADE_INFO);
+const gradeInfo=g=>GRADE_INFO[String(g||'').trim().toUpperCase()]||null;
 /* billets : usages français (NEUF…), puis anglo-saxons, puis note chiffrée PMG / PCGS */
 const NOTE_GRADES=['NEUF','pr.NEUF','SPL','SUP','TTB','TB','B','AB','UNC','AU','XF','VF','F','VG','G','PMG 70','PMG 67 EPQ','PMG 65 EPQ','PMG 58','PMG 45','PMG 30','PMG 20'];
 const NOTE_DEFECTS=['pli central','plis multiples','trous d’épingle','trous d’agrafe','déchirure','coin manquant','taches','annotation','décoloration','lavé','pressé','restauré','collé'];

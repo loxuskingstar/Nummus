@@ -221,6 +221,7 @@ document.addEventListener('submit',e=>{
 });
 document.addEventListener('input',e=>{
  const t=e.target;if(t.closest('#itemForm'))draftSave();
+ if(t.dataset.in==='gradeHint'){const h=t.parentNode.querySelector('.ghint');if(h)h.innerHTML=gradeHintTxt(t.value)}
  if(t.dataset.in==='blur'){state.settings.blur=+t.value;savePrefs();applyTheme()}
  else if(t.dataset.in==='fxamt'){FX.amt=+t.value||0;fxPaint()}
  else if(t.id==='catq'){CATP.q=t.value;drawCatList()}

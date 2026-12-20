@@ -134,7 +134,8 @@ const lists={
 };
 const catName=id=>(state.catalogs.find(c=>c.id===id)||{}).name||'';
 const catsOf=i=>(i.cats||[]).filter(id=>state.catalogs.some(c=>c.id===id));
-const datalists=keys=>keys.map(k=>`<datalist id="dl_${k}">${lists[k]().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`).join('');
+const dlLabel=(k,x)=>{const g=k==='grades'&&gradeInfo(x);return g?` label="${esc(g[0]+' — '+g[1])}"`:''};
+const datalists=keys=>keys.map(k=>`<datalist id="dl_${k}">${lists[k]().map(x=>`<option value="${esc(x)}"${dlLabel(k,x)}>`).join('')}</datalist>`).join('');
 const fmtMoney=n=>(isEmpty(n)||isNaN(+n))?'—':new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(+n)+'\u00a0'+state.settings.currency;
 const qtyOf=i=>+i.qty||1;
 function searchText(i){

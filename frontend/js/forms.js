@@ -103,6 +103,7 @@ function fieldHTML(f,it){
   case'path':inp=`<div class="pair"><input type="text" name="${n}" value="${esc(normPath(v))}"${ph} list="dl_storages" autocomplete="off"><button type="button" class="btn sm" data-act="stPick">${ic('folder',15)} Parcourir</button></div><small class="hint" id="pathHint">${pathHint(v)}</small>`;break;
   default:inp=`<input type="text" name="${n}" value="${esc(v??'')}"${ph} ${f.list?`list="dl_${f.key==='grade'&&it.type==='note'?'gradesNote':f.list}"`:''} autocomplete="off">`;
    if(f.key==='certified')inp+=`<small class="hint" id="certHint">${certHint(v)}</small>`;
+   if((f.key==='grade'||f.key==='minGrade')&&it.type!=='note')inp=inp.replace('<input ','<input data-in="gradeHint" ')+`<small class="hint ghint">${gradeHintTxt(v)}</small>`;
  }
  if(f.key==='paidRate')inp+=`<button type="button" class="btn sm fsub" data-act="fetchRate" title="Cours à la date d’acquisition">${ic('refresh',14)} Cours du jour d’achat</button>`;
  const w2=!wide&&(f.type==='path'||f.type==='url')?' w2':'';
@@ -111,6 +112,7 @@ function fieldHTML(f,it){
 const FORM_IC={Identification:'coin',Suivi:'tag',Références:'book',Caractéristiques:'scale',État:'eye',Description:'pen',Collection:'box',Valeur:'chart',Souhait:'heart',Notes:'journal','Champs personnalisés':'sliders'};
 /* les cases à cocher d'une section sont regroupées sur une ligne, après les autres champs */
 const formGroupHTML=(l,it)=>{const ck=l.filter(f=>f.type==='checkbox');return l.filter(f=>f.type!=='checkbox').map(f=>fieldHTML(f,it)).join('')+(ck.length?`<div class="fld wide fchks">${ck.map(f=>fieldHTML(f,it)).join('')}</div>`:'')};
+const gradeHintTxt=v=>{const g=gradeInfo(v);return g?`<b>${esc(g[0])}</b> : ${esc(g[1])}`:''};
 function renderForm(first){
  const it=formDraft,all=visibleFields(it),full=!!state.settings.formFull,fs=full?all:all.filter(f=>f.custom||FORM_MAIN.has(f.key)||filled(it[f.key])),old=$('#modal .modal');const sc=old?old.scrollTop:0;
  const fs2=fs.filter(f=>f.key!=='numista'),secs=GROUPS.filter(g=>fs2.some(f=>f.group===g)).map(g=>`<fieldset class="fsec"><legend>${ic(FORM_IC[g]||'layers',15)} ${g}</legend><div class="fgrid">${formGroupHTML(fs2.filter(f=>f.group===g),it)}</div></fieldset>`).join('');

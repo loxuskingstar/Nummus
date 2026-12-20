@@ -114,3 +114,4 @@ button.gslot.add{font:inherit}
 @media (max-width:760px){.ifst .ifl{display:none}.ifst label span{text-transform:capitalize}}
 .gface{container-type:inline-size}
 @container (max-width:190px){.gface.empty>.ic{display:none}.gfadd{flex-direction:row;justify-content:center;width:auto}.gfadd .btn{font-size:0;gap:0;padding:10px;border-radius:50%}.gfadd .btn .ic{width:18px;height:18px}}
+@media(max-width:640px){.ifoot{bottom:-18px;margin:12px -18px -18px;padding:12px 18px}}

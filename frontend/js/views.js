@@ -141,7 +141,6 @@ function filterGloss(){
  const n=$$('.gterm:not([hidden])').length,c=$('#glcount');if(c)c.textContent=pl(n,'terme','termes');
 }
 function viewTools(){
- const coin=[['B','G – VG','4–8','Très usée, légende partiellement lisible'],['TB','F','12–15','Usure importante, reliefs principaux visibles'],['TTB','VF','20–35','Usure légère sur les points hauts, détails nets'],['SUP','XF / EF','40–45','Traces très légères sur les points hauts'],['SPL','AU / MS-60 à 62','50–62','Quasi neuve, lustre partiel, frottements'],['FDC','MS','63–70','Jamais circulée, lustre d’origine'],['BE','Proof (PF)','60–70','Frappe épreuve, champs miroir']];
  const note=[['G / VG','Très usé, pliures, petites déchirures possibles'],['F','Circulé, plis multiples, papier encore souple'],['VF','Circulé, quelques plis, papier propre'],['XF','Deux ou trois plis légers, belle fraîcheur'],['AU','Un seul pli léger ou trace de comptage'],['UNC','Neuf, sans pli, papier craquant']];
  const letters=uniq(GLOSS.map(g=>norm(g[0])[0].toUpperCase())).sort();
  return `<header class="head"><h1>Outils et glossaire</h1></header><div class="stack">
@@ -158,7 +157,7 @@ function viewTools(){
   <div class="formula">${tex('m_{\\text{fin}} = m \\times \\frac{t}{1000} \\qquad V = \\frac{m_{\\text{fin}}}{31{,}1035} \\times P',true)}</div></section>
  <section class="panel glass" id="romanCalc"><h2>Chiffres romains</h2><p class="muted" style="margin-bottom:10px">Conversion dans les deux sens : tapez MDCCCXX ou 1820.</p><div class="calc"><div><input id="rm_i" placeholder="MDCCCXX ou 1820"></div></div><div class="res" id="rm_r">—</div></section>
  ${EXT.tools.map(f=>f()).join('')}
- <div class="cols"><section class="panel glass"><h2>Grades des pièces</h2><div style="overflow-x:auto"><table class="ref"><tr><th>FR</th><th>US</th><th>Sheldon (1–70)</th><th>Description</th></tr>${coin.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div><p class="muted small" style="margin-top:8px">Équivalences approximatives : l’appréciation varie selon les écoles.</p></section>
+ <div class="cols"><section class="panel glass"><h2>Grades des pièces</h2><div style="overflow-x:auto"><table class="ref"><tr><th>Grade</th><th>Nom</th><th>Équivalence et description</th></tr>${GRADES.map(k=>`<tr><td><b>${esc(k)}</b></td><td>${esc(GRADE_INFO[k][0])}</td><td>${esc(GRADE_INFO[k][1])}</td></tr>`).join('')}</table></div><p class="muted small" style="margin-top:8px">Équivalences approximatives : l’appréciation varie selon les écoles.</p></section>
  <section class="panel glass"><h2>Grades des billets</h2><table class="ref">${note.map(r=>`<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table></section></div>
  <section class="panel glass"><div class="mhead" style="margin-bottom:6px"><h2>Glossaire</h2><span class="muted small" id="glcount"></span></div>
   <label class="search" style="max-width:none">${ic('search')}<input id="gl_q" placeholder="Rechercher un terme ou une définition" value="${esc(ui.gloss.q)}"></label>
