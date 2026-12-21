@@ -12,7 +12,7 @@ function addModule(key,label,icon,desc,opts={}){
 }
 const ACT_FORM={};   // actions déclarées par view-list.js et forms.js, chargés avant ACT (actions.js les reprend)
 let view='home';
-const emptyFilters=()=>({q:'',cat:'',type:'',country:'',metal:'',grade:'',yearMin:'',yearMax:'',valueMin:'',valueMax:'',tag:'',mark:'',photo:'',trade:false,storage:'',nostorage:false});
+const emptyFilters=()=>({q:'',cat:'',type:'',country:'',metal:'',grade:'',yearMin:'',yearMax:'',valueMin:'',valueMax:'',tag:'',mark:'',photo:'',trade:false,dups:false,storage:'',nostorage:false});
 const ui={menu:false,filters:emptyFilters(),sort:'recent',showFilters:false,selecting:false,picked:new Set(),lastResults:[],atlas:{type:'',wish:false,sel:null},tl:{from:null,to:null,type:'',wish:false,country:null},gloss:{q:'',letter:''}};
 /* mode simple : masque les modules avancés (les données et leurs réglages individuels sont conservés) */
 const SIMPLE_HIDE=['explore','insights','timemachine','mints','labels','expos','journal','audit','report','badges','series','quick','doubles'];
@@ -24,7 +24,7 @@ const curCat=()=>view.startsWith('cat:')?view.slice(4):'';
 const folderOf=v=>state.folders.find(f=>'folder:'+f.id===v);
 const listStatus=()=>view==='wishlist'?'wish':view==='collection'?'owned':view==='favorites'?'all':view.startsWith('cat:')?'all':((folderOf(view)||{}).status||'owned');
 const viewBase=()=>pool().filter(i=>matchItem(i,{status:listStatus(),cat:curCat()})&&(view!=='favorites'||i.fav));
-const activeFilterCount=()=>['metal','grade','yearMin','yearMax','valueMin','valueMax','tag','mark','photo','trade','storage','nostorage'].filter(k=>!!ui.filters[k]).length;
+const activeFilterCount=()=>['metal','grade','yearMin','yearMax','valueMin','valueMax','tag','mark','photo','trade','dups','storage','nostorage'].filter(k=>!!ui.filters[k]).length;
 /* ---------- historique du navigateur : « Retour » revient à la vue précédente (filtres, tri, défilement) ou ferme la fenêtre ouverte ---------- */
 let NAV_SKIP=false;
 const viewURL=v=>'#/'+v;

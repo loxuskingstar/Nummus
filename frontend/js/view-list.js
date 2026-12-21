@@ -17,6 +17,7 @@ const SORT={
  yearDesc:(a,b)=>(hasYear(b)?+b.year:-1e9)-(hasYear(a)?+a.year:-1e9),
  value:(a,b)=>(+b.value||0)-(+a.value||0),
  denom:(a,b)=>String(a.denomination).localeCompare(String(b.denomination),'fr',{numeric:true}),
+ typeYear:(a,b)=>cname(a.country).localeCompare(cname(b.country),'fr')||String(a.denomination).localeCompare(String(b.denomination),'fr',{numeric:true})||(hasYear(a)?+a.year:1e9)-(hasYear(b)?+b.year:1e9),
  prio:(a,b)=>(+b.priority||0)-(+a.priority||0)||(b.created||0)-(a.created||0)
 };
 const opt=(arr,cur)=>arr.map(([v,l])=>`<option value="${esc(v)}" ${String(cur)===String(v)?'selected':''}>${esc(l)}</option>`).join('');
@@ -24,7 +25,7 @@ function viewList(){
  const st=listStatus(),isW=st==='wish',folder=view.startsWith('folder:')?folderOf(view):null;
  const base=viewBase();
  const countries=uniq(base.map(i=>i.country)).map(c=>[c,cname(c)]).sort((a,b)=>a[1].localeCompare(b[1],'fr'));
- const sorts=[['recent','Ajout récent'],['country','Pays'],['yearAsc','Année ↑'],['yearDesc','Année ↓'],['value','Valeur'],['denom','Dénomination'],['grade','État'],['weight','Poids'],['diameter','Diamètre'],['qty','Quantité'],...(vit()?[]:[['paid','Prix payé'],['acquired','Date d’acquisition']])];
+ const sorts=[['recent','Ajout récent'],['country','Pays'],['yearAsc','Année ↑'],['yearDesc','Année ↓'],['value','Valeur'],['denom','Dénomination'],['grade','État'],['weight','Poids'],['diameter','Diamètre'],['qty','Quantité'],['typeYear','Type puis année'],...(vit()?[]:[['paid','Prix payé'],['acquired','Date d’acquisition']])];
  if(hideVals())sorts.splice(sorts.findIndex(s=>s[0]==='value'),1);
  if(isW||st==='all')sorts.unshift(['prio','Priorité']);
  const cat=view.startsWith('cat:')?catOf(view):null;
@@ -43,7 +44,7 @@ function viewList(){
   <select data-ch="f" data-k="country" aria-label="Pays">${opt([['','Tous les pays'],...countries],ui.filters.country)}</select>
   <select data-ch="sort" aria-label="Tri">${opt(sorts,ui.sort)}</select>
   <button class="btn ${ui.showFilters?'on':''}" data-act="toggleFilters">${ic('filter',16)} Filtres <span class="badge" id="fbadge" ${nf?'':'hidden'}>${nf}</span></button>
-  <div class="seg"><button data-act="viewmode" data-m="grid" class="${state.settings.view==='grid'?'on':''}" title="Grille" aria-label="Grille">${ic('grid',16)}</button><button data-act="viewmode" data-m="list" class="${state.settings.view==='list'?'on':''}" title="Liste" aria-label="Liste">${ic('list',16)}</button></div>${state.settings.view==='list'&&!vit()?`<button class="btn" data-act="colsOpen" title="Choisir les colonnes" aria-label="Choisir les colonnes">${ic('sliders',16)}</button>`:''}${mobFolders}</div>
+  <div class="seg"><button data-act="viewmode" data-m="grid" class="${state.settings.view==='grid'?'on':''}" title="Grille" aria-label="Grille">${ic('grid',16)}</button><button data-act="viewmode" data-m="list" class="${state.settings.view==='list'?'on':''}" title="Liste" aria-label="Liste">${ic('list',16)}</button><button data-act="groupType" class="segty ${state.settings.groupType?'on':''}" title="Regrouper les fiches d’un même type (millésimes)" aria-pressed="${!!state.settings.groupType}">${ic('layers',16)}<span class="tlbl2">Types</span></button></div>${state.settings.view==='list'&&!vit()?`<button class="btn" data-act="colsOpen" title="Choisir les colonnes" aria-label="Choisir les colonnes">${ic('sliders',16)}</button>`:''}${mobFolders}</div>
   ${ui.showFilters?filterPanel(st,folder):''}${markBar(base)}`:''}
  ${isW&&typeof wishPanel==='function'?wishPanel(base):''}
  <div id="results"></div>`;
@@ -59,7 +60,7 @@ function filterPanel(st,folder){
   ${vit()?'':`<div class="fld"><label>Photos</label><select data-ch="f" data-k="photo"><option value="">Toutes</option>${opt([['own','Photos perso uniquement'],['nm','Encore une photo Numista'],['mix','Mélange perso et Numista'],['none','Sans photo']],f.photo)}</select></div><div class="fld"><label>Statut</label><select data-ch="f" data-k="mark"><option value="">Tous</option>${opt([['_todo','Avec une action à faire'],...marksDef().map(m=>[m.id,m.n])],f.mark)}</select></div>`}
   <div class="fld"><label>Tag</label><input data-in="f" data-k="tag" list="dl_tags" value="${esc(f.tag)}"></div>
   ${st!=='wish'&&!vit()?`<div class="fld"><label>Emplacement (et sous-niveaux)</label><input data-in="f" data-k="storage" list="dl_storages" value="${esc(f.storage)}"></div>
-  <div class="fld"><label class="chk" style="margin-top:26px"><input type="checkbox" data-ch="fchk" data-k="trade" ${f.trade?'checked':''}> À échanger uniquement</label>${f.nostorage?`<label class="chk"><input type="checkbox" data-ch="fchk" data-k="nostorage" checked> Non rangés uniquement</label>`:''}</div>`:''}
+  <div class="fld"><label class="chk" style="margin-top:26px"><input type="checkbox" data-ch="fchk" data-k="trade" ${f.trade?'checked':''}> À échanger uniquement</label><label class="chk"><input type="checkbox" data-ch="fchk" data-k="dups" ${f.dups?'checked':''}> Avec doubles (×2 et plus)</label>${f.nostorage?`<label class="chk"><input type="checkbox" data-ch="fchk" data-k="nostorage" checked> Non rangés uniquement</label>`:''}</div>`:''}
  </div><div class="actions end"><button class="btn sm" data-act="fReset">Réinitialiser</button>${vit()?'':(folder?`<button class="btn sm" data-act="folderUpdate">Mettre à jour le dossier</button>`:'')+`<button class="btn sm primary" data-act="folderNew">${ic('folder',15)} Enregistrer comme dossier</button>`}</div>
  ${datalists(['metals','tags','storages'])}</div>`;
 }
@@ -133,12 +134,13 @@ function renderResults(){
   <div class="actions" style="justify-content:center"><button class="btn primary" data-act="add" data-status="${isW?'wish':'owned'}">${ic('plus')} ${isW?'Ajouter un souhait':'Ajouter une pièce ou un billet'}</button>${isW?'':`<button class="btn" data-act="demo">Charger des exemples</button>`}</div></div>`;
   renderBatch();return}
  if(!l.length){el.innerHTML=`<div class="empty glass"><b>Aucun résultat</b><p>Modifiez la recherche ou les filtres.</p><button class="btn sm" data-act="fReset">Réinitialiser les filtres</button></div>`;renderBatch();return}
- const asList=state.settings.view==='list',cols=asList?listCols():[],fn=asList?i=>listRow(i,cols):card;
+ const asList=state.settings.view==='list',cols=asList?listCols():[],fn0=asList?i=>listRow(i,cols):card,fn=e=>e.g?(asList?typeRow(e):typeCard(e)):fn0(e);
+ const ent=state.settings.groupType&&!ui.selecting?typeEntries(l):l;
  el.innerHTML=asList?`<div class="rows lcols glass" id="rlist" style="--gc:${cols.length?`repeat(${cols.length},minmax(84px,1fr))`:''}">${listHead(cols)}</div>`:'<div class="grid" id="rlist"></div>';
  const box=$('#rlist'),sent=document.createElement('div');let shown=0;sent.className='sentinel';
- const more=()=>{const chunk=l.slice(shown,shown+Math.max(PAGE,ui.wantShown||0));ui.wantShown=0;shown+=chunk.length;ui.shown=shown;box.insertAdjacentHTML('beforeend',chunk.map(fn).join(''));if(shown>=l.length){if(moreObs)moreObs.disconnect();sent.remove()}};
+ const more=()=>{const chunk=ent.slice(shown,shown+Math.max(PAGE,ui.wantShown||0));ui.wantShown=0;shown+=chunk.length;ui.shown=shown;box.insertAdjacentHTML('beforeend',chunk.map(fn).join(''));if(shown>=ent.length){if(moreObs)moreObs.disconnect();sent.remove()}};
  if(moreObs)moreObs.disconnect();more();
- if(shown<l.length){if('IntersectionObserver'in window){el.appendChild(sent);moreObs=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))more()},{rootMargin:'800px'});moreObs.observe(sent)}else while(shown<l.length)more()}
+ if(shown<ent.length){if('IntersectionObserver'in window){el.appendChild(sent);moreObs=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))more()},{rootMargin:'800px'});moreObs.observe(sent)}else while(shown<ent.length)more()}
  renderBatch();
 }
 const PAGE=60;let moreObs=null;
@@ -257,7 +259,9 @@ async function openDetail(id){
   ${hist.length?`<details style="margin-top:8px"><summary class="muted small">Gérer les points (${hist.length})</summary>${hist.map((p,i)=>`<div class="hrow"><span>${esc(dateFR(p.date))}</span><b>${fmtMoney(p.value)}</b><button class="x" data-act="histDel" data-id="${it.id}" data-i="${i}" aria-label="Supprimer">${ic('trash',15)}</button></div>`).join('')}</details>`:''}`}</section>`;
  const eyebrow=[it.type==='note'?'Billet':'Pièce',cname(it.country),yearSpan(it),w?'Wishlist':''].filter(Boolean).join(' · ');
  const sub=[it.attribution,it.issuer&&it.issuer!==cname(it.country)?it.issuer:''].filter(Boolean).join(' · ');
- const top=(v?'':marksDetail(it))+(tags.length?`<div class="chips dtags">${tags.map(t=>`<span class="chip">${ic('tag',11)} ${esc(t)}</span>`).join('')}</div>`:'');
+ const qs=v||w?'':`<div class="qrow"><span class="muted small">Exemplaires</span><div class="qstep"><button data-act="qtyStep" data-id="${it.id}" data-d="-1" ${qtyOf(it)<=1?'disabled':''} aria-label="Un exemplaire de moins">−</button><b data-qv="${it.id}">${qtyOf(it)}</b><button data-act="qtyStep" data-id="${it.id}" data-d="1" aria-label="Un exemplaire de plus">+</button></div>${typeLink(it)}</div>`;
+ if(qs)used.add('qty');
+ const top=qs+(v?'':marksDetail(it))+(tags.length?`<div class="chips dtags">${tags.map(t=>`<span class="chip">${ic('tag',11)} ${esc(t)}</span>`).join('')}</div>`:'');
  openModal(`<div class="dview"><div class="mhead"><div><span class="eyebrow">${esc(eyebrow)}</span><h2>${esc(it.denomination)}</h2>${sub?`<p class="muted dsub">${esc(sub)}</p>`:''}</div><div class="actions">${v?'':`<button class="x favx ${it.fav?'on':''}" data-act="fav" data-id="${it.id}" title="Favori" aria-label="Favori">${ic(it.fav?'heartf':'heart',20)}</button><button class="x" data-act="edit" data-id="${it.id}" title="Modifier" aria-label="Modifier">${ic('edit',19)}</button>`}<button class="x" data-act="share" data-id="${it.id}" title="Partager en image" aria-label="Partager">${ic('share',20)}</button><button class="x" data-act="close" aria-label="Fermer">${ic('x',22)}</button></div></div>
  <div class="dgrid"><div class="dimgs">${mFront?zoomImg(mFront.id,roleLabel(it,mFront.role==='front'?'front':'other'),it.id):`<div class="ph">${ic(it.type==='note'?'note':'coin',56)}</div>`}${mBack?zoomImg(mBack.id,roleLabel(it,'back'),it.id):''}${mRest.length?`<div class="thumbs">${mRest.map(m=>`<button class="tbtn" data-act="lightbox" data-id="${it.id}" data-m="${m.id}"><img src="${esc(imgSync(m.id))}" alt=""><small>${esc(m.cap||roleLabel(it,m.role))}</small></button>`).join('')}</div>`:''}${imgs.length?`<p class="muted small">${matchMedia('(hover:none)').matches?'Touchez une face pour l’agrandir':'Survolez pour la loupe · cliquez pour le plein écran'}</p>`:''}</div>
  <div class="dmain">${top?`<div class="dtop">${top}</div>`:''}${keys}${dSections(it,used)}

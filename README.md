@@ -84,6 +84,12 @@ Chaque module s’active ou se désactive dans *Réglages › Modules* ; désact
 - **Fiches complètes** pour les pièces et les billets : photos recto et verso, métal, poids, diamètre, état, atelier, exergue, légendes, références de catalogue, provenance, prix payé et valeur estimée.
 - **Recherche avancée** avec opérateurs (`metal:argent pays:france annee:1900..1950`, `poids:>10`, `-souvenir`), filtres, tris et vues en grille ou en liste.
 - **Wishlist** : priorité, prix maximal, état minimal, budget, et alerte quand une pièce ajoutée ressemble à un souhait.
+- **Types et doubles** :
+  - **Regrouper par type** (bouton à côté de grille / liste) : les fiches d’un même type s’empilent en une seule carte, avec la période, le nombre d’années, d’exemplaires et de doubles, et une pastille par année qui ouvre sa fiche. Deux fiches sont du même type quand elles ont le même N° Numista, ou la même nature, le même pays, émetteur, souverain, dénomination et métal ;
+  - **fiche du type** : la grille des millésimes montre les années possédées, celles en wishlist et, avec un N° Numista, les années frappées qui manquent, avec leur tirage. Une année manquante passe en wishlist d’un clic ;
+  - **quantités** réglables par − / + dans la fiche du type et dans chaque fiche ;
+  - **« Proposer les doubles à l’échange »** marque à échanger les fiches en plusieurs exemplaires ; le filtre « Avec doubles » et le tri « Type puis année » aident à les passer en revue ;
+  - **« Compléter les autres années »** recopie les caractéristiques et les photos Numista de la fiche la plus complète dans les champs vides des autres, sans rien écraser.
 - **Séries** : millésimes d’un type ou liste libre, cases manquantes, objectifs et échéances.
 - **Rangement** : classeurs, plateaux, boîtes et capsules. Pour chaque pièce, son emplacement, et pour chaque emplacement, sa pièce. Plans imprimables, étiquettes et QR codes qui renvoient à la fiche.
 - **Recherche éclair** : en bourse, vérifier en deux secondes si une pièce est déjà dans la collection.

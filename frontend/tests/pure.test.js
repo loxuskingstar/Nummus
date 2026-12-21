@@ -90,3 +90,19 @@ test('filtre : origine des photos (perso, Numista, mixte, aucune)', () => {
   assert.equal(m({ q: 'photo:sans' }, {}), true);
   assert.equal(m({ q: 'is:sansphoto' }, own), false);
 });
+test('types : regroupement par N° Numista ou par nom', () => {
+  const src = fs.readFileSync(path.join(dir, 'feat-types.js'), 'utf8');
+  vm.runInContext(src.match(/const typeName=[\s\S]*?\nconst yOf=/)[0].replace(/\nconst yOf=$/, ''), ctx);
+  const l = [
+    { id: 'a', type: 'coin', country: '250', denomination: '1 centime Épi', metal: 'Acier', year: 1962, numista: '1002' },
+    { id: 'b', type: 'coin', country: '250', denomination: '1 centime  épi', metal: 'acier', year: 1963 },
+    { id: 'c', type: 'coin', country: '250', denomination: '1 centime Épi', metal: 'Inox', year: 1964, numista: 'N# 1002' },
+    { id: 'd', type: 'coin', country: '250', denomination: 'Denier', ruler: 'Louis le Pieux', year: 820 },
+    { id: 'e', type: 'coin', country: '250', denomination: 'Denier', ruler: 'Auguste', year: 20 },
+  ];
+  const k = JSON.parse(run(`JSON.stringify([...typeKeys(${JSON.stringify(l)}).entries()])`));
+  const m = new Map(k);
+  assert.equal(m.get('a'), m.get('b'));   // même nom (casse, accents, espaces)
+  assert.equal(m.get('a'), m.get('c'));   // même N# malgré un autre métal
+  assert.notEqual(m.get('d'), m.get('e')); // souverains différents
+});

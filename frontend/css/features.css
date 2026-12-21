@@ -387,3 +387,45 @@
 .card .cb h3{letter-spacing:-.005em}
 .card .cb .chips{margin-top:8px}
 @media(max-width:640px){.card .th>img{inset:8px;width:calc(100% - 16px);height:calc(100% - 16px)}}
+
+/* ---------- types et millésimes ---------- */
+.tcard{box-shadow:5px 5px 0 -1px var(--surface-solid),5px 5px 0 0 var(--border-strong),10px 10px 0 -1px var(--surface-solid),10px 10px 0 0 var(--border);margin:0 10px 10px 0}
+.tcard:hover{box-shadow:5px 5px 0 -1px var(--surface-solid),5px 5px 0 0 var(--border-strong),10px 10px 0 -1px var(--surface-solid),10px 10px 0 0 var(--border),var(--shadow)}
+.tqty{display:inline-flex;align-items:center;gap:4px}
+.typills{display:flex;flex-wrap:wrap;gap:4px;margin-top:9px}
+.typ{display:inline-flex;align-items:center;gap:3px;font:inherit;font-size:12px;font-variant-numeric:tabular-nums;padding:1px 8px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer}
+.typ:hover{border-color:var(--accent)}
+.typ b{font-size:10.5px;font-weight:700;color:var(--accent)}
+.typ.w{border-style:dashed;color:var(--muted)}
+.typ.more{cursor:default;color:var(--muted);background:none}
+.tmeta{margin-top:8px!important;font-size:12.5px!important}
+.trow{display:flex!important;align-items:center;gap:12px}
+.trowb{flex:1;min-width:0}.trowb .typills{margin-top:4px}
+.tlbl2{margin-left:6px;font-size:13.5px;font-weight:500}
+.seg .segty{display:inline-flex;align-items:center;border-left:1px solid var(--border)}
+@media(max-width:640px){.tlbl2{display:none}.tcard{margin:0 6px 6px 0;box-shadow:3px 3px 0 -1px var(--surface-solid),3px 3px 0 0 var(--border-strong),6px 6px 0 -1px var(--surface-solid),6px 6px 0 0 var(--border)}}
+/* quantité réglable */
+.qrow{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.qstep{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:20px;background:var(--surface2);overflow:hidden}
+.qstep button{border:0;background:none;color:var(--text);font:inherit;font-size:15px;width:28px;height:26px;cursor:pointer}
+.qstep button:hover:not(:disabled){background:var(--surface3)}
+.qstep button:disabled{opacity:.35;cursor:default}
+.qstep b{min-width:24px;text-align:center;font-variant-numeric:tabular-nums;font-size:13.5px}
+/* fiche du type */
+.modal:has(>.tview){width:min(980px,100%)}
+.tyhead{display:flex;gap:16px;align-items:stretch;margin-bottom:4px}
+.tyimg{flex:none;width:118px;aspect-ratio:1;border-radius:18px;overflow:hidden;position:relative;display:grid;place-items:center;background:radial-gradient(85% 85% at 50% 42%,var(--surface3),var(--surface2));border:1px solid var(--border)}
+.tyimg img{position:absolute;inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);object-fit:contain}
+.tyhead .dkeys{flex:1;margin:0;align-content:stretch}.dk b .of{font-style:normal;font-size:14px;font-weight:500;color:var(--muted);font-family:var(--font)}
+.tygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:8px}
+.tyc{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:9px 11px 10px;border-radius:14px;border:1px solid var(--border);background:var(--surface2);min-width:0}
+.tyc.own{border-color:color-mix(in srgb,var(--accent) 40%,var(--border));background:color-mix(in srgb,var(--accent) 9%,var(--surface2))}
+.tyc.wish{border-style:dashed;border-color:var(--border-strong)}
+.tyc.miss{border-style:dashed;background:none;opacity:.85}
+.tyc.trade .tyy::after{content:'⇄';margin-left:6px;font-size:13px;color:var(--accent)}
+.tyy{all:unset;font-family:var(--serif);font-size:19px;font-weight:600;line-height:1.1;cursor:pointer;font-variant-numeric:tabular-nums}
+button.tyy:hover{color:var(--accent)}
+.tyc.miss .tyy{cursor:default;color:var(--muted)}
+.tyc small{font-size:11.5px;color:var(--muted);line-height:1.3;min-height:15px}
+.tyacts{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:640px){.tyhead{flex-direction:column}.tyimg{display:none}.tygrid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}}

@@ -52,6 +52,7 @@ function matchItem(i,f={}){
  if(f.mark&&!(f.mark==='_todo'?hasTodo(i):(Array.isArray(i.marks)&&i.marks.includes(f.mark))))return false;
  if(f.photo&&!photoIs(i,f.photo))return false;
  if(f.trade&&!i.trade)return false;
+ if(f.dups&&!(i.status!=='wish'&&qtyOf(i)>1))return false;
  if(f.cat&&!(i.cats||[]).includes(f.cat))return false;
  if(f.nostorage&&normPath(i.storage))return false;
  if(f.storage){const p=norm(normPath(i.storage)),q=norm(normPath(f.storage));if(!(p===q||p.startsWith(q+' > ')||(q&&p.startsWith(q))))return false}
