@@ -188,6 +188,15 @@ const NMC_RE=/#nmc=([cqr]),([\d.]+),([\d.]+),([\d.]+),([\d.]+)$/;
 function nmcParse(u){u=String(u||'');const m=u.match(NMC_RE);if(!m)return{base:u.replace(/#.*$/,''),c:null};
  const[x,y,w,h]=m.slice(2).map(Number);return{base:u.slice(0,m.index),c:w>0&&h>0&&w<=1.5&&h<=1.5?{s:m[1],x,y,w,h}:null}}
 const nmcUrl=(base,c)=>c?`${base}#nmc=${c.s},${[c.x,c.y,c.w,c.h].map(v=>Math.max(0,+v).toFixed(4)).join(',')}`:base;
+/* clip-path du cadre, en px de l’image (largeur W, hauteur H) */
+const nmcClip=(c,W,H)=>{const r=v=>v.toFixed(2)+'px',x=c.x*W,y=c.y*H,w=c.w*W,h=c.h*H;return c.s==='c'?`ellipse(${r(w/2)} ${r(h/2)} at ${r(x+w/2)} ${r(y+h/2)})`:`inset(${r(y)} ${r(W-x-w)} ${r(H-y-h)} ${r(x)})`};
+/* image de partage : la photo Numista cadrée devient un canevas découpé (fond transparent autour d’un cercle) */
+function nmcCanvas(im,u){
+ const c=nmcParse(u).c;if(!c)return im;const W=im.naturalWidth,H=im.naturalHeight,w=Math.max(1,Math.round(c.w*W)),h=Math.max(1,Math.round(c.h*H));
+ const cv=document.createElement('canvas');cv.width=w;cv.height=h;const x=cv.getContext('2d');
+ if(c.s==='c'){x.beginPath();x.ellipse(w/2,h/2,w/2,h/2,0,0,Math.PI*2);x.clip()}
+ x.drawImage(im,-c.x*W,-c.y*H,W,H);cv.naturalWidth=w;cv.naturalHeight=h;return cv;
+}
 /* cadre courant du recadreur -> fractions de l’image ; null pour « Image entière » */
 function nmcFromCrop(){
  if(crop.shape==='none')return null;

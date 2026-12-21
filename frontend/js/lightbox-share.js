@@ -7,8 +7,12 @@ function openLightbox(itemId,mid){
  $('#lb').hidden=false;lbShow();ovSync();
 }
 function closeLB(){LB=null;const e=$('#lb');e.hidden=true;e.innerHTML='';ovSync('lb')}
-function lbApply(){if(!LB)return;const t=`translate(-50%,-50%) translate(${LB.x}px,${LB.y}px) scale(${LB.s})`;$$('#lbst>.lbl2').forEach(e=>e.style.transform=t)}
-function lbFit(){const st=$('#lbst'),im=$('#lbimg');if(!LB||!st||!im||!im.naturalWidth)return;$$('#lbst>.lbl2').forEach(e=>{e.style.width=im.naturalWidth+'px';e.style.height=im.naturalHeight+'px'});LB.fit=Math.min(st.clientWidth/im.naturalWidth,st.clientHeight/im.naturalHeight);LB.s=LB.fit;LB.x=LB.y=0;lbApply()}
+function lbApply(){if(!LB)return;const t=`translate(-50%,-50%) translate(${LB.x-LB.s*(LB.cx||0)}px,${LB.y-LB.s*(LB.cy||0)}px) scale(${LB.s})`;$$('#lbst>.lbl2').forEach(e=>e.style.transform=t)}
+function lbFit(){const st=$('#lbst'),im=$('#lbimg');if(!LB||!st||!im||!im.naturalWidth)return;$$('#lbst>.lbl2').forEach(e=>{e.style.width=im.naturalWidth+'px';e.style.height=im.naturalHeight+'px'});
+ /* photo Numista cadrée : fond masqué et cadrage sur la pièce */
+ const N=[im.naturalWidth,im.naturalHeight],c=nmcParse(im.getAttribute('src')).c;let bw=N[0],bh=N[1];LB.cx=LB.cy=0;im.style.clipPath='';
+ if(c){bw=c.w*N[0];bh=c.h*N[1];LB.cx=(c.x+c.w/2)*N[0]-N[0]/2;LB.cy=(c.y+c.h/2)*N[1]-N[1]/2;im.style.clipPath=nmcClip(c,N[0],N[1])}
+ LB.fit=Math.min(st.clientWidth/bw,st.clientHeight/bh)*(c?.94:1);LB.s=LB.fit;LB.x=LB.y=0;lbApply()}
 function lbZoom(f,cx=0,cy=0){if(!LB)return;const s=Math.min(Math.max(LB.s*f,LB.fit),Math.max(8,LB.fit*8)),r=s/LB.s;LB.x=cx-(cx-LB.x)*r;LB.y=cy-(cy-LB.y)*r;LB.s=s;if(s<=LB.fit*1.001)LB.x=LB.y=0;lbApply()}
 function lbShow(){
  const m=LB.imgs[LB.i],el=$('#lb');
@@ -65,7 +69,7 @@ async function drawShareClassic(it,o,cv){
  const imgH=Math.round(H*(o.fmt==='story'?.34:o.fmt==='square'?.37:.40)),py=140;
  rrect(x,P,py,W-2*P,imgH,44);x.fillStyle=C.pn;x.fill();x.lineWidth=2;x.strokeStyle=C.bd;x.stroke();
  const imgs=it.imgs||[],fr=imgs.find(m=>m.role==='front')||imgs[0],bk=imgs.find(m=>m.role==='back'&&m!==fr),els=[];
- for(const m of[fr,bk].filter(Boolean)){try{const u=await imgURL(m.id);if(u)els.push(await loadImage(u))}catch(e){}}
+ for(const m of[fr,bk].filter(Boolean)){try{const u=await imgURL(m.id);if(u)els.push(nmcCanvas(await loadImage(u),u))}catch(e){}}
  if(els.length){
   const k=els.length,pad=36,cw=(W-2*P-pad*(k+1))/k,ch=imgH-pad*2;
   x.save();x.shadowColor='rgba(0,0,0,.45)';x.shadowBlur=40;x.shadowOffsetY=16;
@@ -116,7 +120,7 @@ const SERIF='Georgia,"Iowan Old Style","Palatino Linotype",serif',SANS='system-u
 const subLine=it=>[cname(it.country),fmtYear(it.year)].filter(Boolean).join('  ·  ');
 async function shareEls(it){
  const imgs=it.imgs||[],fr=imgs.find(m=>m.role==='front')||imgs[0],bk=imgs.find(m=>m.role==='back'&&m!==fr),els=[];
- for(const m of[fr,bk].filter(Boolean)){try{const u=await imgURL(m.id);if(u)els.push(await loadImage(u))}catch(e){}}
+ for(const m of[fr,bk].filter(Boolean)){try{const u=await imgURL(m.id);if(u)els.push(nmcCanvas(await loadImage(u),u))}catch(e){}}
  return els;
 }
 function fitImg(x,im,cx,cy,mw,mh,shadow=0){
