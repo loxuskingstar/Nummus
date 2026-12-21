@@ -56,7 +56,7 @@ function filterPanel(st,folder){
   <div class="fld"><label>Époque</label><select data-ch="era"><option value="">Toutes / personnalisée</option>${opt(PERIODS.map(p=>[p[0],p[1]]),eraSel)}</select></div>
   <div class="fld"><label>Année de … à …</label><div class="pair"><input type="number" data-in="f" data-k="yearMin" value="${esc(f.yearMin)}" placeholder="min"><input type="number" data-in="f" data-k="yearMax" value="${esc(f.yearMax)}" placeholder="max"></div></div>
   ${hideVals()?'':`<div class="fld"><label>${st==='wish'?'Prix cible':'Valeur'} de … à …</label><div class="pair"><input type="number" step="any" data-in="f" data-k="valueMin" value="${esc(f.valueMin)}" placeholder="min"><input type="number" step="any" data-in="f" data-k="valueMax" value="${esc(f.valueMax)}" placeholder="max"></div></div>`}
-  ${vit()?'':`<div class="fld"><label>Statut</label><select data-ch="f" data-k="mark"><option value="">Tous</option>${opt([['_todo','Avec une action à faire'],...marksDef().map(m=>[m.id,m.n])],f.mark)}</select></div>`}
+  ${vit()?'':`<div class="fld"><label>Photos</label><select data-ch="f" data-k="photo"><option value="">Toutes</option>${opt([['own','Photos perso uniquement'],['nm','Encore une photo Numista'],['mix','Mélange perso et Numista'],['none','Sans photo']],f.photo)}</select></div><div class="fld"><label>Statut</label><select data-ch="f" data-k="mark"><option value="">Tous</option>${opt([['_todo','Avec une action à faire'],...marksDef().map(m=>[m.id,m.n])],f.mark)}</select></div>`}
   <div class="fld"><label>Tag</label><input data-in="f" data-k="tag" list="dl_tags" value="${esc(f.tag)}"></div>
   ${st!=='wish'&&!vit()?`<div class="fld"><label>Emplacement (et sous-niveaux)</label><input data-in="f" data-k="storage" list="dl_storages" value="${esc(f.storage)}"></div>
   <div class="fld"><label class="chk" style="margin-top:26px"><input type="checkbox" data-ch="fchk" data-k="trade" ${f.trade?'checked':''}> À échanger uniquement</label>${f.nostorage?`<label class="chk"><input type="checkbox" data-ch="fchk" data-k="nostorage" checked> Non rangés uniquement</label>`:''}</div>`:''}
@@ -73,7 +73,7 @@ function card(it){
  const mk=vit()?[]:marksOf(it);
  return `<article class="card glass ${p?'picked':''}${mk.length?' mkd':''}" ${mk.length?`style="--mk:${mk[0].c}"`:''} data-act="open" data-id="${it.id}" tabindex="0">${ui.selecting?`<span class="pick">${p?ic('check',14):''}</span>`:''}<div class="th ${it.type}">${thumb(it)}${(!w&&q>1)?`<b class="qty">×${q}</b>`:''}${vit()?'':`<button class="favbtn ${it.fav?'on':''}" data-act="fav" data-id="${it.id}" title="${it.fav?'Retirer des favoris':'Ajouter aux favoris'}" aria-label="Favori">${ic(it.fav?'heartf':'heart',16)}</button><button class="mkbtn" data-act="markQuick" data-id="${it.id}" title="Statuts et reste à faire" aria-label="Statuts">${ic('tag',15)}</button>`}${it.rarity&&it.rarity!=='C'?`<span class="rar r-${esc(it.rarity)}" title="Rareté">${esc(it.rarity)}</span>`:''}</div>
  <div class="cb">${markCard(it)}<h3>${esc(it.denomination)}</h3><p>${esc(subtitle(it))}</p>
- <div class="chips">${it.grade?`<span class="chip acc">${esc(it.grade)}</span>`:''}${w?`<span class="chip">souhait</span>`:''}${w&&it.priority?`<span class="chip acc">${prioLabel(it.priority)}</span>`:''}${w&&it.wishStatus&&it.wishStatus!=='search'?`<span class="chip">${esc(WISH_ST[it.wishStatus]||'')}</span>`:''}${it.trade&&!vit()?`<span class="chip">à échanger</span>`:''}${it.issuer&&cname(it.country)?`<span class="chip">${esc(it.issuer)}</span>`:''}</div>
+ <div class="chips">${it.grade?`<span class="chip acc">${esc(it.grade)}</span>`:''}${w?`<span class="chip">souhait</span>`:''}${w&&it.priority?`<span class="chip acc">${prioLabel(it.priority)}</span>`:''}${w&&it.wishStatus&&it.wishStatus!=='search'?`<span class="chip">${esc(WISH_ST[it.wishStatus]||'')}</span>`:''}${it.trade&&!vit()?`<span class="chip">à échanger</span>`:''}${it.issuer&&cname(it.country)&&norm(it.issuer)!==norm(cname(it.country))?`<span class="chip">${esc(it.issuer)}</span>`:''}</div>
  ${markTodo(it)}<div class="price">${priceOf(it)}</div></div></article>`;
 }
 function rowOf(it){
@@ -198,33 +198,77 @@ function histChart(h){
 }
 function addHist(it,date,value){it.valueHistory=(it.valueHistory||[]).filter(p=>p.date!==date);it.valueHistory.push({date,value});it.valueHistory.sort((a,b)=>a.date.localeCompare(b.date))}
 const zoomImg=(id,alt,itemId)=>`<div class="zoomwrap" data-act="lightbox" data-id="${itemId}" data-m="${id}" title="Survolez pour la loupe, cliquez pour le plein écran"><img src="${esc(imgSync(id))}" alt="${alt}"><div class="lens"></div></div>`;
+/* ---------- fiche détaillée ---------- */
+const DSKIP=new Set(['denomination','notes','tags','type','country','public','marks','todo']);
+/* libellé d’affichage : sans la parenthèse d’aide du formulaire ; l’unité éventuelle passe après la valeur */
+const dLabel=f=>String(f.label).replace(/\s*\((?:[^()]|\([^()]*\))*\)\s*$/,'').trim()||f.label;
+const dUnit=f=>{const m=String(f.label).match(/\((g|mm|cm|‰|ct)\)\s*$/);return m?m[1]:''};
+const dHost=u=>String(u).replace(/^https?:\/\/(www\.)?/,'').replace(/[/?#].*$/,'');
+/* adresses web dans un texte déjà échappé -> liens courts */
+const linkify=h=>h.replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)»]/g,u=>`<a class="link" href="${u}" target="_blank" rel="noopener noreferrer">${dHost(u)}${/\/[^/]/.test(u.replace(/^https?:\/\//,''))?'…':''}</a>`);
+function dKeys(it,vis,used){
+ const n=it.type==='note',w=it.status==='wish',g=gradeInfo(it.grade),L=[],nf=x=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:3}).format(x);
+ const add=(k,l,v,s)=>{if(!vis.has(k)||!v)return;L.push(`<div class="dk${k==='value'||k==='target'?' dkv':''}"><span>${l}</span><b>${v}</b>${s?`<small title="${esc(s)}">${esc(s)}</small>`:''}</div>`);used.add(k)};
+ const num=(k,u)=>isEmpty(it[k])||isNaN(+it[k])?'':nf(+it[k])+' '+u;
+ if(hasYear(it)){add('year','Année',esc(yearSpan(it)));if(used.has('year'))used.add('yearEnd')}
+ if(n)add('size','Format',it.size?esc(it.size)+' mm':'');
+ else{const mt=String(it.metal||'').match(/^(.+?)\s*\((.+)\)$/);add('metal','Métal',esc(mt?mt[1]:it.metal||''),mt?mt[2]:'');add('weight','Poids',num('weight','g'));add('diameter','Diamètre',num('diameter','mm'))}
+ add('grade','État',esc(it.grade||''),g?g[0]:'');
+ if(!hideVals()){if(w)add('target','Prix cible',isEmpty(it.target)?'':fmtMoney(it.target));else add('value','Valeur',isEmpty(it.value)?'':fmtMoney(it.value))}
+ if(L.length<2){used.clear();return''}
+ return `<div class="dkeys">${L.join('')}</div>`;
+}
+function dVal(f,it){
+ let v=fmtField(f,it);if(!v)return'';
+ if(f.type==='text'||f.type==='textarea'){if(!/<a /.test(v))v=linkify(v);v=v.replace(/\n/g,'<br>')}
+ if(f.type==='url'&&/^https?:\/\//.test(it[f.key]))v=`<a class="link" href="${esc(it[f.key])}" target="_blank" rel="noopener noreferrer">${esc(dHost(it[f.key]))} ${ic('link',13)}</a>`;
+ const u=dUnit(f);if(u&&f.type==='number')v+=' '+u;
+ return v;
+}
+function dSections(it,used){
+ const fs=visibleFields(it,true).filter(f=>!DSKIP.has(f.key)&&!used.has(f.key)&&f.type!=='markdown'&&!isEmpty(it[f.key])&&it[f.key]!==false);
+ const by=new Map();fs.forEach(f=>{const g=GROUPS.includes(f.group)?f.group:'Champs personnalisés';if(!by.has(g))by.set(g,[]);by.get(g).push(f)});
+ const anec=fs.some(f=>f.key==='anecdote');
+ return GROUPS.filter(g=>by.has(g)).map(g=>{
+  const short=[],long=[];
+  for(const f of by.get(g)){
+   if(f.key==='anecdoteSrc'&&anec)continue;
+   if(f.key==='anecdote'){const s=anec&&fs.some(x=>x.key==='anecdoteSrc')?linkify(esc(it.anecdoteSrc)):'';long.push(`<figure class="danec"><blockquote>${dVal(f,it)}</blockquote>${s?`<figcaption>${s}</figcaption>`:''}</figure>`);continue}
+   const v=dVal(f,it);if(!v)continue;
+   if(f.type==='textarea'||(f.type==='text'&&String(it[f.key]).length>70))long.push(`<div class="dlong"><h4>${esc(dLabel(f))}</h4><p>${v}</p></div>`);
+   else short.push(`<dt>${esc(dLabel(f))}</dt><dd>${v}</dd>`);
+  }
+  if(!short.length&&!long.length)return'';
+  return `<section class="dsec"><h3>${ic(FORM_IC[g]||'layers',14)} ${esc(g)}</h3>${short.length?`<dl class="facts">${short.join('')}</dl>`:''}${long.join('')}</section>`;
+ }).join('');
+}
 async function openDetail(id){
  const it=state.items.find(i=>i.id===id);if(!it)return;
  if(!vit()&&typeof noteView==='function')noteView(id);
  const imgs=it.imgs||[];await preload(imgs.map(m=>m.id));
  const mFront=imgs.find(m=>m.role==='front')||imgs[0],mBack=imgs.find(m=>m.role==='back'&&m!==mFront),mRest=imgs.filter(m=>m!==mFront&&m!==mBack);
- const skip=new Set(['denomination','notes','tags','link','type','country','public','marks','todo']);
- const rows=visibleFields(it,true).filter(f=>!skip.has(f.key)&&f.type!=='markdown'&&!isEmpty(it[f.key])&&it[f.key]!==false).map(f=>[f.label,fmtField(f,it)]).filter(r=>r[1]);
  const tags=tagsOf(it),w=it.status==='wish',v=vit();
+ const vis=new Set(visibleFields(it,true).map(f=>f.key)),used=new Set(),keys=dKeys(it,vis,used);
  const showNotes=!v||!privateKeys().has('notes');
  const mdFields=visibleFields(it,true).filter(f=>f.type==='markdown'&&f.key!=='notes'&&it[f.key]);
  const hist=it.valueHistory||[];
  const histHTML=(w||hideVals())?'':`<section class="vhist"><h3>Historique de la valeur estimée</h3>${hist.length?histChart(hist):'<p class="muted small" style="margin-top:6px">Aucun point pour l’instant. Chaque modification de la valeur estimée en ajoute un automatiquement.</p>'}
   ${v?'':`<div class="hadd"><input type="date" id="h_d" value="${today()}" aria-label="Date"><input type="number" step="any" id="h_v" placeholder="Valeur (${esc(state.settings.currency)})" aria-label="Valeur"><button class="btn sm" data-act="histAdd" data-id="${it.id}">${ic('plus',14)} Point</button></div>
   ${hist.length?`<details style="margin-top:8px"><summary class="muted small">Gérer les points (${hist.length})</summary>${hist.map((p,i)=>`<div class="hrow"><span>${esc(dateFR(p.date))}</span><b>${fmtMoney(p.value)}</b><button class="x" data-act="histDel" data-id="${it.id}" data-i="${i}" aria-label="Supprimer">${ic('trash',15)}</button></div>`).join('')}</details>`:''}`}</section>`;
- openModal(`<div class="mhead"><div><h2>${esc(it.denomination)}</h2><p class="muted">${esc([it.type==='note'?'Billet':'Pièce',cname(it.country),yearSpan(it),it.attribution].filter(Boolean).join(', '))}${w?' — dans la wishlist':''}</p></div><div class="actions">${v?'':`<button class="x favx ${it.fav?'on':''}" data-act="fav" data-id="${it.id}" title="Favori" aria-label="Favori">${ic(it.fav?'heartf':'heart',20)}</button>`}<button class="x" data-act="share" data-id="${it.id}" title="Partager en image" aria-label="Partager">${ic('share',20)}</button><button class="x" data-act="close" aria-label="Fermer">${ic('x',22)}</button></div></div>
+ const eyebrow=[it.type==='note'?'Billet':'Pièce',cname(it.country),yearSpan(it),w?'Wishlist':''].filter(Boolean).join(' · ');
+ const sub=[it.attribution,it.issuer&&it.issuer!==cname(it.country)?it.issuer:''].filter(Boolean).join(' · ');
+ const top=(v?'':marksDetail(it))+(tags.length?`<div class="chips dtags">${tags.map(t=>`<span class="chip">${ic('tag',11)} ${esc(t)}</span>`).join('')}</div>`:'');
+ openModal(`<div class="dview"><div class="mhead"><div><span class="eyebrow">${esc(eyebrow)}</span><h2>${esc(it.denomination)}</h2>${sub?`<p class="muted dsub">${esc(sub)}</p>`:''}</div><div class="actions">${v?'':`<button class="x favx ${it.fav?'on':''}" data-act="fav" data-id="${it.id}" title="Favori" aria-label="Favori">${ic(it.fav?'heartf':'heart',20)}</button><button class="x" data-act="edit" data-id="${it.id}" title="Modifier" aria-label="Modifier">${ic('edit',19)}</button>`}<button class="x" data-act="share" data-id="${it.id}" title="Partager en image" aria-label="Partager">${ic('share',20)}</button><button class="x" data-act="close" aria-label="Fermer">${ic('x',22)}</button></div></div>
  <div class="dgrid"><div class="dimgs">${mFront?zoomImg(mFront.id,roleLabel(it,mFront.role==='front'?'front':'other'),it.id):`<div class="ph">${ic(it.type==='note'?'note':'coin',56)}</div>`}${mBack?zoomImg(mBack.id,roleLabel(it,'back'),it.id):''}${mRest.length?`<div class="thumbs">${mRest.map(m=>`<button class="tbtn" data-act="lightbox" data-id="${it.id}" data-m="${m.id}"><img src="${esc(imgSync(m.id))}" alt=""><small>${esc(m.cap||roleLabel(it,m.role))}</small></button>`).join('')}</div>`:''}${imgs.length?`<p class="muted small">${matchMedia('(hover:none)').matches?'Touchez une face pour l’agrandir':'Survolez pour la loupe · cliquez pour le plein écran'}</p>`:''}</div>
- <div>${v?'':marksDetail(it)}${tags.length?`<div class="chips">${tags.map(t=>`<span class="chip acc">${esc(t)}</span>`).join('')}</div>`:''}
- <dl class="facts">${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${r[1]}</dd>`).join('')}</dl>
- ${it.link?`<p><a class="btn sm" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer">${ic('link',15)} Ouvrir le lien</a></p>`:''}
- ${it.notes&&showNotes?`<div class="md" style="margin-top:12px">${md(it.notes)}</div>`:''}
- ${mdFields.map(f=>`<h3 style="margin-top:14px">${esc(f.label)}</h3><div class="md">${md(it[f.key])}</div>`).join('')}
- ${histHTML}${EXT.detail.map(f=>{try{return f(it)||''}catch(e){console.error(e);return''}}).join('')}</div></div>
- ${v?'':`<div class="actions end">
+ <div class="dmain">${top?`<div class="dtop">${top}</div>`:''}${keys}${dSections(it,used)}
+ ${it.notes&&showNotes?`<section class="dsec"><h3>${ic('journal',14)} Notes personnelles</h3><div class="md">${md(it.notes)}</div></section>`:''}
+ ${mdFields.map(f=>`<section class="dsec"><h3>${ic('book',14)} ${esc(dLabel(f))}</h3><div class="md">${md(it[f.key])}</div></section>`).join('')}
+ <div class="dext">${histHTML}${EXT.detail.map(f=>{try{return f(it)||''}catch(e){console.error(e);return''}}).join('')}</div></div></div>
+ ${v?'':`<div class="actions end dfoot">
   ${w?`<button class="btn primary" data-act="acquire" data-id="${it.id}">${ic('check',16)} Marquer comme acquis</button>`:''}
-  <button class="btn" data-act="edit" data-id="${it.id}">${ic('edit',16)} Modifier</button>
+  <button class="btn danger" data-act="del" data-id="${it.id}">${ic('trash',16)} Supprimer</button>
   <button class="btn" data-act="dup" data-id="${it.id}">${ic('copy',16)} Dupliquer</button>
-  <button class="btn danger" data-act="del" data-id="${it.id}">${ic('trash',16)} Supprimer</button></div>`}`,true);
+  <button class="btn ${w?'':'primary'}" data-act="edit" data-id="${it.id}">${ic('edit',16)} Modifier</button></div>`}</div>`,true);
  attachMagnifiers($('#modal'));
 }
 function attachMagnifiers(root){

@@ -9,7 +9,7 @@ const docIcon=d=>/pdf/i.test(d.type||'')||/\.pdf$/i.test(d.name||'')?'file':'cam
 EXT.detail.push(it=>{
  if(vit())return'';
  const l=it.docs||[];
- return `<section class="docs" style="margin-top:14px"><h3 style="font-size:.95rem;margin:0 0 6px">Documents joints</h3>
+ return `<section class="docs" style="margin-top:14px"><h3>Documents joints</h3>
  ${l.map(d=>`<div class="exrow"><span>${ic(docIcon(d),16)} <b>${esc(d.name)}</b> <span class="muted small">${d.size?Math.max(1,Math.round(d.size/1024))+' Ko':''}</span></span><span><button class="btn sm" data-act="docOpen" data-doc="${d.id}">Ouvrir</button> <button class="btn sm danger" data-act="docDel" data-id="${it.id}" data-doc="${d.id}" aria-label="Retirer">${ic('x',14)}</button></span></div>`).join('')||'<p class="muted small" style="margin:0 0 6px">Facture d’achat, certificat d’authenticité, expertise : utiles pour la provenance et l’assurance.</p>'}
  <label class="btn sm" style="cursor:pointer">${ic('plus',14)} Joindre un PDF ou une image<input type="file" accept="application/pdf,image/*" hidden multiple data-ch="docAdd" data-id="${it.id}"></label></section>`;
 });

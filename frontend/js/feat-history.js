@@ -36,7 +36,7 @@ EXT.detail.push(it=>{
   if(c.first)return head+`<div>${c.base?'Début du suivi (fiche déjà présente)':'Fiche créée'}</div>`;
   return head+c.diffs.map(([k,a,b])=>`<div class="exrow"><span><b>${HF[k]}</b> : ${hfShow(k,a)} → ${hfShow(k,b)}</span><button class="btn sm" data-act="hfRevert" data-id="${it.id}" data-k="${k}" data-ci="${ci}" title="Remettre l’ancienne valeur">Rétablir</button></div>`).join('');
  }).join('');
- return `<details class="hist" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Historique des modifications <span class="muted small">(${ch.length-1} changement${ch.length-1>1?'s':''})</span></summary>${rows}<p class="muted small" style="margin-top:8px">Champs suivis : ${Object.values(HF).join(', ')}.</p></details>`;
+ return `<details class="chlog" style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">Historique des modifications <span class="muted small">(${ch.length-1} changement${ch.length-1>1?'s':''})</span></summary>${rows}<p class="muted small" style="margin-top:8px">Champs suivis : ${Object.values(HF).join(', ')}.</p></details>`;
 });
 ACT.hfRevert=async t=>{
  const it=state.items.find(i=>i.id===t.dataset.id);if(!it)return;

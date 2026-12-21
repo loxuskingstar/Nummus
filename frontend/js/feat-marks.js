@@ -22,16 +22,15 @@ const marksInput=v=>`<div class="chips mkpick">${marksDef().map(m=>`<label class
 /* sur la fiche détaillée */
 function marksDetail(it){
  const l=marksOf(it),t=String(it.todo||'').trim();
- if(!l.length&&!t)return `<p style="margin:0 0 10px"><button class="btn sm" data-act="markQuick" data-id="${esc(it.id)}">${ic('tag',14)} Ajouter un statut ou une action à faire</button></p>`;
- return `<div class="mkbox">${l.length?`<div class="mkrow">${l.map(m=>markPill(m)).join('')}</div>`:''}${t?`<div class="todobox"><b>${ic('check',14)} Reste à faire</b><p>${esc(t).replace(/\n/g,'<br>')}</p></div>`:''}
- <div class="actions"><button class="btn sm" data-act="markQuick" data-id="${esc(it.id)}">${ic('edit',14)} Modifier</button>${t?`<button class="btn sm" data-act="todoDone" data-id="${esc(it.id)}">${ic('check',14)} C’est fait</button>`:''}</div></div>`;
+ const ed=`<button class="mkedit" data-act="markQuick" data-id="${esc(it.id)}" title="Statuts et reste à faire">${ic(l.length||t?'edit':'plus',13)} ${l.length||t?'Modifier':'Statut ou action à faire'}</button>`;
+ return `<div class="mkbox"><div class="mkrow">${l.map(m=>markPill(m)).join('')}${ed}</div>${t?`<div class="todobox"><b>${ic('check',14)} Reste à faire<button class="mkedit" data-act="todoDone" data-id="${esc(it.id)}">${ic('check',13)} C’est fait</button></b><p>${esc(t).replace(/\n/g,'<br>')}</p></div>`:''}</div>`;
 }
 /* au-dessus des résultats : où en est la collection, un clic filtre */
 function markBar(base){
  if(vit())return'';const f=ui.filters.mark,cnt=new Map();let todo=0;
- base.forEach(i=>{(Array.isArray(i.marks)?i.marks:[]).forEach(id=>cnt.set(id,(cnt.get(id)||0)+1));if(hasTodo(i))todo++});
- const l=marksDef().filter(m=>cnt.get(m.id));if(!l.length&&!todo&&!f)return'';
- return `<div class="mkbar" role="toolbar" aria-label="Filtrer par statut">${todo?`<button class="mkf ${f==='_todo'?'on':''}" data-act="markFilter" data-v="_todo">${ic('check',13)} À faire <b>${todo}</b></button>`:''}${l.map(m=>`<button class="mkf ${f===m.id?'on':''}" style="--mk:${markCol(m.c)}" data-act="markFilter" data-v="${esc(m.id)}"><i></i>${esc(m.n)} <b>${cnt.get(m.id)}</b></button>`).join('')}${f?`<button class="mkf clr" data-act="markFilter" data-v="">${ic('x',12)} Tout afficher</button>`:''}</div>`;
+ let nm=0;base.forEach(i=>{(Array.isArray(i.marks)?i.marks:[]).forEach(id=>cnt.set(id,(cnt.get(id)||0)+1));if(hasTodo(i))todo++;if(photoIs(i,'nm'))nm++});
+ const l=marksDef().filter(m=>cnt.get(m.id)),fp=ui.filters.photo==='nm';if(!l.length&&!todo&&!f&&!nm&&!fp)return'';
+ return `<div class="mkbar" role="toolbar" aria-label="Filtrer par statut">${todo?`<button class="mkf ${f==='_todo'?'on':''}" data-act="markFilter" data-v="_todo">${ic('check',13)} À faire <b>${todo}</b></button>`:''}${l.map(m=>`<button class="mkf ${f===m.id?'on':''}" style="--mk:${markCol(m.c)}" data-act="markFilter" data-v="${esc(m.id)}"><i></i>${esc(m.n)} <b>${cnt.get(m.id)}</b></button>`).join('')}${nm||fp?`<button class="mkf nmf ${fp?'on':''}" data-act="photoFilter" data-v="nm" title="Fiches illustrées par au moins une photo du catalogue Numista, à remplacer par les vôtres">© Numista <b>${nm}</b></button>`:''}${f||fp?`<button class="mkf clr" data-act="markFilter" data-v="">${ic('x',12)} Tout afficher</button>`:''}</div>`;
 }
 /* ---------- édition rapide ---------- */
 function markQuick(it){
@@ -44,7 +43,8 @@ function markSave(id,fn,msg){const o=state.items.find(i=>i.id===id);if(!o)return
 Object.assign(ACT,{
  markQuick:t=>{const it=state.items.find(i=>i.id===t.dataset.id);if(it)markQuick(it)},
  todoDone:t=>markSave(t.dataset.id,c=>{c.todo=''},'Action terminée'),
- markFilter:t=>{const v=t.dataset.v;ui.filters.mark=v&&ui.filters.mark!==v?v:'';render()},
+ markFilter:t=>{const v=t.dataset.v;ui.filters.mark=v&&ui.filters.mark!==v?v:'';if(!v)ui.filters.photo='';render()},
+ photoFilter:t=>{const v=t.dataset.v;ui.filters.photo=ui.filters.photo!==v?v:'';render()},
  bMarks:()=>{if(!ui.picked.size)return;promptModal(`Statuts de ${pl(ui.picked.size,'entrée','entrées')}`,`<p class="muted small" style="margin-bottom:8px">Cliquez une fois pour ajouter, deux fois pour retirer, trois fois pour ne rien changer.</p><div class="chips mkpick">${marksDef().map(m=>`<button type="button" class="mkchk tri" style="--mk:${markCol(m.c)}" data-act="mkTri" data-id="${esc(m.id)}" data-s="0"><span>${esc(m.n)}</span></button>`).join('')}</div>
   <div class="fld" style="margin-top:12px"><label for="mk_bt">Ajouter au reste à faire</label><input id="mk_bt" placeholder="Laisser vide pour ne rien changer"></div>`,'bMarksOk','Appliquer')},
  mkTri:t=>{const s=(+t.dataset.s+1)%3;t.dataset.s=s;t.classList.toggle('add',s===1);t.classList.toggle('rm',s===2)},

@@ -40,7 +40,7 @@ const Integrations={
    /* un type frappé plusieurs années ne dit pas laquelle est la vôtre : elle se choisit parmi les millésimes */
    year:t.min_year===t.max_year||isEmpty(t.max_year)?t.min_year:undefined,
    metal:note?undefined:t.composition&&t.composition.text,material:note?t.composition&&t.composition.text:undefined,weight:note?undefined:t.weight,diameter:note?undefined:t.size,
-   size:note&&t.size?String(t.size)+(t.size2?' × '+t.size2:''):undefined,edge:this.side(t.edge),axis:note?undefined:{medal:'12',coin:'6',three:'3',nine:'9',variable:'other'}[t.orientation],
+   size:note&&t.size?String(t.size)+(t.size2?' × '+t.size2:''):undefined,edge:(this.side(t.edge)||'').replace(/\s*\n\s*/g,' · ')||undefined,axis:note?undefined:{medal:'12',coin:'6',three:'3',nine:'9',variable:'other'}[t.orientation],
    mint:(t.mints||[]).length===1?t.mints[0].name:undefined,printer:names(t.printers).join(', ')||undefined,series:t.series,
    engraver:uniq(sides.flatMap(s=>s?[...(s.engravers||[]),...(s.designers||[])]:[])).join(', ')||undefined,watermark:t.watermark&&t.watermark.description,
    withdrawn:note&&dem&&dem.demonetization_date?dateFR(dem.demonetization_date):undefined,

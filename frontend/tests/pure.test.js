@@ -73,3 +73,20 @@ test('Numista : cadre des photos liées rangé dans l’adresse', () => {
   assert.equal(run(`nmcParse('${u}#nmc=c,0,0,0,0').c`), null);
   assert.equal(run(`nmcUrl('${u}',null)`), u);
 });
+test('filtre : origine des photos (perso, Numista, mixte, aucune)', () => {
+  const m = (f, o) => run(`matchItem(${JSON.stringify(Object.assign({ id: 'x', type: 'coin', status: 'owned', denomination: 'd' }, o))},${JSON.stringify(f)})`);
+  const own = { imgs: [{ id: 'im_1', role: 'front' }] }, nm = { imgs: [{ id: 'nmw_1', role: 'front', src: 'numista' }] };
+  const mix = { imgs: [{ id: 'im_1', role: 'front' }, { id: 'nmw_2', role: 'back', src: 'numista' }] };
+  assert.equal(m({ photo: 'own' }, own), true);
+  assert.equal(m({ photo: 'own' }, mix), false);
+  assert.equal(m({ photo: 'nm' }, nm), true);
+  assert.equal(m({ photo: 'nm' }, mix), true);
+  assert.equal(m({ photo: 'nm' }, own), false);
+  assert.equal(m({ photo: 'mix' }, mix), true);
+  assert.equal(m({ photo: 'none' }, {}), true);
+  assert.equal(m({ photo: 'none' }, own), false);
+  assert.equal(m({ q: 'is:numista' }, mix), true);
+  assert.equal(m({ q: 'is:perso' }, nm), false);
+  assert.equal(m({ q: 'photo:sans' }, {}), true);
+  assert.equal(m({ q: 'is:sansphoto' }, own), false);
+});
