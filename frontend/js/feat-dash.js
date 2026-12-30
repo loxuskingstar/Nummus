@@ -163,7 +163,7 @@ homeWidget({id:'wishtop',title:'Wishlist prioritaire',icon:'star',off:true,link:
 homeWidget({id:'series',title:'Séries en cours',icon:'target',off:true,link:()=>moreLink('series'),when:()=>isOn('series'),body:()=>{
  const l=state.series.map(s=>({s,p:seriesProgress(s,pool())})).filter(x=>x.p.pct===null||x.p.pct<100).sort((a,b)=>(b.p.pct||0)-(a.p.pct||0)).slice(0,4);
  return l.length?l.map(({s,p})=>`<button class="mrow" style="all:unset;display:block;cursor:pointer;margin-bottom:8px;width:100%" data-act="nav" data-v="series:${s.id}"><span>${esc(s.name)}</span><div class="pbar"><i style="width:${p.pct||0}%"></i></div></button>`).join(''):'<p class="muted small">Aucune série en cours.</p>'}});
-homeWidget({id:'eras',title:'Siècles représentés',icon:'clock',off:true,link:()=>moreLink('timeline'),body:()=>{
+homeWidget({id:'eras',title:'Siècles représentés',icon:'clock',off:true,link:()=>moreLink('histoire'),body:()=>{
  const m={};owned().filter(hasYear).forEach(i=>{const k=century(+i.year);m[k]=m[k]||{n:0,y:+i.year};m[k].n+=qtyOf(i)});
  return hbars(Object.entries(m).sort((a,b)=>b[1].n-a[1].n).slice(0,6).map(([k,v])=>[k,v.n]))}});
 homeWidget({id:'grades',title:'États de conservation',icon:'shield',off:true,body:()=>{

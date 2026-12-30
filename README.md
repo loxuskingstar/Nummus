@@ -69,7 +69,7 @@ L’interface peut aussi fonctionner seule, entièrement dans le navigateur (Ind
 1. **Ajouter une pièce** : bouton *Ajouter*. Seuls la dénomination et le pays sont vraiment utiles au départ ; le reste se complète plus tard.
 2. **Importer une collection existante** : *Constituer › Saisie et import* accepte un fichier CSV ou Excel, ou un simple collage depuis un tableur. Vous choisissez quelle colonne va dans quel champ.
 3. **Compléter avec Numista** (facultatif) : avec une clé `NUMISTA_API_KEY`, une recherche pré-remplit souverain, atelier, légendes, graveurs et série. Les photos d’avers et de revers du type qui couvre votre millésime deviennent les images de la fiche, avec leur crédit, jusqu’à ce que vous les remplaciez par les vôtres (bouton **Ma photo**). Le bouton de cadrage pose un cercle, un carré ou un rectangle sur une photo Numista pour masquer son fond blanc. L’image reste sur numista.com : le cadre est simplement appliqué à l’affichage (la visionneuse plein écran et la lecture de l’objet montrent l’image entière). Pour ne pas les utiliser, décochez l’option dans Réglages > Intégrations.
-4. **Explorer** : ouvrez une fiche, puis *Histoire* pour sa page « récit ». Ou passez par *Explorer* pour l’atlas, la frise ou les ateliers.
+4. **Explorer** : ouvrez une fiche, puis *Histoire* pour sa page « récit ». Ou passez par le menu *Explorer* : Atlas, Histoire et Apprendre.
 
 L’application s’installe sur téléphone ou ordinateur comme une application, et fonctionne hors ligne. L’installation demande HTTPS, voir plus bas.
 
@@ -95,6 +95,26 @@ Chaque module s’active ou se désactive dans *Réglages › Modules* ; désact
 - **Recherche éclair** : en bourse, vérifier en deux secondes si une pièce est déjà dans la collection.
 - **Billets** : album par pays et par série, comparaison à taille réelle, personnages et lieux représentés. Lecture des numéros de série : numéros remarquables, et pays d’impression des billets en euros.
 - **Plusieurs collections** (profils), favoris, corbeille gardée 30 jours, et un journal pour noter découvertes, bourses et rencontres.
+
+### Explorer : géographie, histoire, apprentissage
+
+Le menu *Explorer* tient en trois pages :
+
+- **Atlas** :
+  - *Le monde de la collection* : les pays s’éclairent selon le nombre d’exemplaires, avec les ateliers de frappe et les grands trésors en couches, et un filtre par grande époque ;
+  - un clic sur un pays ouvre sa fiche : époques et dénominations représentées, dynasties et régimes, unions monétaires, grands repères historiques, vos pièces ;
+  - un clic sur un atelier ou un trésor montre ses pièces, ou celles de la même époque ;
+  - en vue d’ensemble : la couverture de chaque continent, la pièce la plus ancienne et la plus lointaine ;
+  - *Frontières d’époque* : l’atlas historique (voir plus bas).
+- **Histoire** :
+  - *Époques* : une frise de la collection sur cinq grandes époques, avec pour chacune un texte qui la raconte, ses repères monétaires et politiques et vos pièces ;
+  - *Dynasties* : une frise de toutes vos dynasties, puis pour chacune la succession des règnes. Les règnes représentés sont pleins, ceux qui vous manquent en pointillés. Un clic sur un souverain donne son règne, vos pièces, les événements de son temps et sa notice ;
+  - *Familles et unions*, *Récits* et *Décodeur*.
+- **Apprendre** :
+  - un quiz de dix questions tirées de vos pièces (pays, siècle, souverain) et des repères de l’app (familles de monnaies, unions, trésors, grandes dates). Chaque réponse est expliquée. Au clavier, A à D pour répondre et Entrée pour continuer ;
+  - les parcours guidés et un « Le saviez-vous ? » qui change chaque jour.
+
+Le réseau de relations entre pièces, le sunburst (par géographie, époque ou métal) et la table de travail sont dans *Analyser > Visualisations*.
 
 ### L’histoire derrière les pièces
 
@@ -142,8 +162,8 @@ Chaque module s’active ou se désactive dans *Réglages › Modules* ; désact
   - formules arabes des monnaies décodées ;
   - conversion exacte des années de l’Hégire, et datation des monnaies ottomanes par l’année d’avènement et l’année de règne (« 1223/25 »).
 - **Amériques espagnoles** : réaux de huit, ateliers de Mexico, Potosí, Lima, Bogotá et leurs marques (Mo, PTS, LIMAE, NR…), pesos des indépendances.
-- **Frise, personnages, familles de monnaies, grands trésors, parcours guidés** : « Le monde grec », « Deux mille ans de sapèques », « Le monde de l’islam en monnaies », « Le real de huit, première monnaie mondiale »…
-- **Ateliers monétaires** : carte des ateliers de votre collection, filtrable par période.
+- **Familles de monnaies, grands trésors, parcours guidés** : « Le monde grec », « Deux mille ans de sapèques », « Le monde de l’islam en monnaies », « Le real de huit, première monnaie mondiale »…
+- **Ateliers monétaires** : sur l’Atlas, et une page pour placer les ateliers que le répertoire ne connaît pas.
 
 Les rapprochements automatiques sont toujours signalés comme tels. Wikipédia n’est interrogée que quand vous le demandez, et seulement avec les mots cherchés.
 

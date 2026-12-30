@@ -156,7 +156,7 @@ Object.assign(ACT,{
  empPlay:()=>{
   if(EMP.play){empStop();return}if(empNext(1)===undefined){const y=empYears()[0];if(y===undefined)return;empSet(y)}
   $('#empP').innerHTML=`${ic('x',15)} Arrêter`;EMP.sel=null;
-  const go=()=>{const y=view==='empires'?empNext(1):undefined;if(y===undefined){empStop();return}empSet(y);EMP.play=setTimeout(go,1600)};EMP.play=setTimeout(go,300);
+  const go=()=>{const y=$('#empmap')?empNext(1):undefined;if(y===undefined){empStop();return}empSet(y);EMP.play=setTimeout(go,1600)};EMP.play=setTimeout(go,300);
  }
 });
 Object.assign(CH,{empY:t=>{empStop();if(t.value!==''&&!isNaN(+t.value))empSet(+t.value)},empWin:t=>{EMP.win=+t.value;empDraw()}});

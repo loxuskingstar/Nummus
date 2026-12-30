@@ -1,15 +1,15 @@
 'use strict';
 /* =====================================================================
-   EXPLORER : quatre manières de parcourir la collection autrement que par une liste
-   · Dynasties : souverains regroupés par dynastie, avec les pièces possédées pour chaque règne
-   · Réseau    : graphe des pièces qui partagent un graveur, un atelier, un trésor ou une surfrappe
-   · Sunburst  : continent → pays → époque → souverain → dénomination, cliquable
-   · Table     : feutrine de travail pour trier des pièces en lots par glisser-déposer, puis en faire une série
+   VISUALISATIONS : la collection vue comme un réseau, un sunburst ou une table de travail
+   · Réseau   : pièces reliées à leurs graveurs, ateliers, souverains, trésors, surfrappes et séries
+   · Sunburst : répartition par géographie, par époque ou par métal, zoomable
+   · Table    : feutrine pour trier des pièces en lots par glisser-déposer, puis en faire une série
+   La géographie, l'histoire et le quiz sont dans feat-explore.js (Atlas, Histoire, Apprendre).
    ===================================================================== */
-addModule('explore','Explorer','graph','Dynasties, réseau de relations, sunburst et table de travail pour trier en lots.',{after:'stats',view:()=>viewExplore(),after_:()=>afterExplore()});
+addModule('explore','Visualisations','graph','Réseau de relations entre pièces, sunburst de la collection et table de travail pour trier en lots.',{after:'stats',view:()=>viewExplore(),after_:()=>afterExplore()});
 
-const XP_TABS=[['dyn','Dynasties','tree'],['net','Réseau','graph'],['sun','Sunburst','circle'],['table','Table de travail','drag']];
-const XP={net:{ged:true,types:{engraver:true,mint:true,hoard:true,over:true},alone:false},sunRoot:null,sel:new Set(),q:''};
+const XP_TABS=[['net','Réseau','graph'],['sun','Sunburst','circle'],['table','Table de travail','drag']];
+const XP={net:{types:{engraver:true,mint:true,ruler:true,hoard:true,over:true,series:false},pick:null},sun:{mode:'geo'},sel:new Set(),q:''};
 
 /* ---------- continents (codes pays ISO 3166 numériques) ---------- */
 const CONT={};
@@ -20,114 +20,130 @@ const CONT={};
  ['Océanie','036 242 090 296 584 583 520 554 585 598 882 776 798 548 540']].forEach(([c,l])=>l.split(' ').forEach(id=>CONT[id]=c));
 const contOf=it=>CONT[it.country]||'Autres ou inconnu';
 const epochOf=it=>{if(!hasYear(it))return'Sans date';const y=+it.year;return y<476?'Antiquité':y<1492?'Moyen Âge':y<1789?'Temps modernes':'Époque contemporaine'};
+const xpOwned=()=>pool().filter(i=>i.status!=='wish');
 
 function viewExplore(){
- const t=ui.xpTab||'dyn';
- return `<header class="head"><div><h1>Explorer</h1><p class="sub">Parcourir la collection par dynastie, par relations, par structure ou en la triant à la main.</p></div></header>
- <div class="seg" style="margin-bottom:14px">${XP_TABS.map(([k,l,i])=>`<button class="${t===k?'on':''}" data-act="xpTab" data-t="${k}">${ic(i,15)} ${l}</button>`).join('')}</div>
- ${t==='dyn'?viewDyn():t==='net'?viewNet():t==='sun'?viewSun():viewTable()}`;
+ const t=XP_TABS.some(x=>x[0]===ui.xpTab)?ui.xpTab:'net';
+ return `<header class="head xhead"><div><h1>Visualisations</h1><p class="sub">Ce qui relie vos pièces, la forme de la collection, et une table pour la trier.</p></div></header>
+ ${xTabs(t,XP_TABS,'xpTab')}${t==='net'?viewNet():t==='sun'?viewSun():viewTable()}`;
 }
-const xpOwned=()=>pool().filter(i=>i.status!=='wish');
-ACT.xpTab=t=>{ui.xpTab=t.dataset.t;render()};
+ACT.xpTab=t=>{ui.xpTab=t.dataset.v;render()};
 
-/* ---------- dynasties ---------- */
-function viewDyn(){
- const q=norm(XP.q),L=xpOwned().filter(i=>(i.ruler||i.dynasty)&&(!q||norm([i.ruler,i.dynasty,i.denomination].join(' ')).includes(q)));
- const rest=xpOwned().filter(i=>!i.ruler&&!i.dynasty).length;
- const dyn=new Map();
- L.forEach(i=>{const d=(i.dynasty||'').trim()||'Sans dynastie renseignée',r=(i.ruler||'').trim()||'Souverain non renseigné';
-  const D=dyn.get(d)||dyn.set(d,new Map()).get(d);(D.get(r)||D.set(r,[]).get(r)).push(i)});
- const yr=l=>{const y=l.filter(hasYear).map(i=>+i.year);return y.length?Math.min(...y):1e9};
- const dl=[...dyn].map(([d,m])=>({d,m,y:Math.min(...[...m.values()].map(yr))})).sort((a,b)=>a.y-b.y);
- const span=l=>{const y=l.filter(hasYear).map(i=>+i.year);return y.length?(Math.min(...y)===Math.max(...y)?fmtYear(y[0]):fmtYear(Math.min(...y))+' – '+fmtYear(Math.max(...y))):''};
- return `<div class="panel glass"><label class="search" style="max-width:360px">${ic('search')}<input data-ch="xpQ" value="${esc(XP.q)}" placeholder="Dynastie, souverain, dénomination"></label>
- <p class="muted small" style="margin:8px 0 0">Alimenté par les champs « Dynastie » et « Souverain » de vos fiches. ${rest?`${pl(rest,'fiche n’a','fiches n’ont')} ni l’un ni l’autre.`:''}</p></div>
- ${dl.length?dl.map(({d,m})=>{const all=[...m.values()].flat();return `<details class="panel glass dyn" open><summary><b>${esc(d)}</b> <span class="muted small">${pl(m.size,'souverain','souverains')} · ${pl(all.length,'pièce','pièces')}${span(all)?' · '+span(all):''}</span></summary>
-  ${[...m].sort((a,b)=>yr(a[1])-yr(b[1])).map(([r,l])=>`<div class="dynr"><h4>${esc(r)} <span class="muted small">${span(l)}</span></h4><div class="dynit">${l.sort((a,b)=>(+a.year||0)-(+b.year||0)).map(i=>`<button class="dchip" data-act="open" data-id="${i.id}" title="${esc(i.denomination)}"><span class="mini">${thumb(i,16)}</span><span>${esc(i.denomination)}${hasYear(i)?' <small>'+fmtYear(i.year)+'</small>':''}</span></button>`).join('')}</div></div>`).join('')}</details>`}).join('')
- :`<div class="empty glass"><b>Aucune dynastie à afficher</b><p>Renseignez les champs « Dynastie » et « Souverain » dans vos fiches (par exemple Capétiens, Louis IX) pour construire l’arbre.</p></div>`}`;
-}
-CH.xpQ=t=>{XP.q=t.value;render();const i=$('[data-ch=xpQ]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}};
-
-/* ---------- réseau ---------- */
+/* =====================================================================
+   RÉSEAU : pièces reliées à ce qu'elles partagent
+   ===================================================================== */
+const NET_T={engraver:['Graveur','#e0803a',i=>i.engraver],mint:['Atelier','#4b8bd6',i=>(typeof markCity==='function'&&markCity(i))||i.mint],ruler:['Souverain','#c9a227',i=>(xRuler(i)||{}).n||i.ruler],hoard:['Trésor','#b45fb0',i=>i.hoard],over:['Surfrappe','#d9534f',i=>i.overstruck],series:['Série','#4fa38a',i=>i.series]};
 function netData(){
- const T=XP.net.types,items=xpOwned().slice(0,300),links=[],key=(a,b,t)=>a.id<b.id?a.id+b.id+t:b.id+a.id+t,seen=new Set();
- const group=(t,get)=>{const g=new Map();items.forEach(i=>{const v=norm(get(i)||'').trim();if(v)(g.get(v)||g.set(v,[]).get(v)).push(i)});
-  g.forEach((l,v)=>{if(l.length<2)return;l.sort((a,b)=>(+a.year||0)-(+b.year||0));
-   const add=(a,b)=>{const k=key(a,b,t);if(!seen.has(k)){seen.add(k);links.push({source:a.id,target:b.id,t,v})}};
-   if(l.length<=6)for(let i=0;i<l.length;i++)for(let j=i+1;j<l.length;j++)add(l[i],l[j]);else for(let i=1;i<l.length;i++)add(l[i-1],l[i])})};
- if(T.engraver)group('engraver',i=>i.engraver);if(T.mint)group('mint',i=>i.mint);if(T.hoard)group('hoard',i=>i.hoard);if(T.over)group('over',i=>i.overstruck);
- const used=new Set(links.flatMap(l=>[l.source,l.target]));
- return{nodes:items.filter(i=>XP.net.alone||used.has(i.id)).map(i=>({id:i.id,it:i})),links,total:items.length};
+ const T=XP.net.types,items=xpOwned().slice(0,500),A=new Map();
+ Object.keys(NET_T).filter(k=>T[k]).forEach(k=>items.forEach(i=>{const v=String(NET_T[k][2](i)||'').trim();if(!v)return;const id=k+':'+norm(v);(A.get(id)||A.set(id,{id,t:k,label:v,items:[]}).get(id)).items.push(i)}));
+ const attrs=[...A.values()].filter(a=>a.items.length>=2),links=[],used=new Map();
+ attrs.forEach(a=>a.items.forEach(i=>{links.push({source:a.id,target:i.id,t:a.t});used.set(i.id,i)}));
+ return{nodes:[...attrs.map(a=>({id:a.id,a,r:7+Math.sqrt(a.items.length)*3.2})),...[...used.values()].map(i=>({id:i.id,it:i,r:11}))],links,attrs,total:items.length,coins:used.size};
 }
-const NET_COL={engraver:'#e0803a',mint:'#4b8bd6',hoard:'#b45fb0',over:'#d9534f'},NET_LAB={engraver:'même graveur',mint:'même atelier',hoard:'même trésor',over:'même surfrappe'};
 function viewNet(){
- const T=XP.net.types,ck=k=>`<label class="chk"><input type="checkbox" data-ch="netT" data-k="${k}" ${T[k]?'checked':''}> <i class="dot" style="background:${NET_COL[k]}"></i> ${NET_LAB[k][0].toUpperCase()+NET_LAB[k].slice(1)}</label>`;
- return `<div class="panel glass"><div class="actions" style="gap:16px">${Object.keys(NET_COL).map(ck).join('')}<label class="chk"><input type="checkbox" data-ch="netAlone" ${XP.net.alone?'checked':''}> Pièces sans lien</label></div>
- <p class="muted small" id="netInfo" style="margin-top:6px"></p></div><div class="panel glass" style="padding:0"><div id="netBox" style="height:min(72vh,640px)"></div></div>`;
+ const T=XP.net.types,ck=k=>`<label class="xnt ${T[k]?'on':''}" style="--c:${NET_T[k][1]}"><input type="checkbox" data-ch="netT" data-k="${k}" ${T[k]?'checked':''}><i></i>${NET_T[k][0]}</label>`;
+ return `<div class="panel glass xnetbar">${Object.keys(NET_T).map(ck).join('')}</div>
+ <div class="xnetwrap"><div class="panel glass xnetbox"><div id="netBox"></div></div><aside class="panel glass xside" id="netSide"></aside></div>`;
 }
-CH.netT=t=>{XP.net.types[t.dataset.k]=t.checked;render()};CH.netAlone=t=>{XP.net.alone=t.checked;render()};
+CH.netT=t=>{XP.net.types[t.dataset.k]=t.checked;XP.net.pick=null;render()};
+function netSide(d){
+ const s=$('#netSide');if(!s)return;
+ if(!d)return s.innerHTML=`<h3>Ce qui relie vos pièces</h3><p class="muted small">${pl(D_NET.coins,'pièce reliée','pièces reliées')} sur ${D_NET.total}, par ${pl(D_NET.attrs.length,'point commun','points communs')}. Les pastilles colorées sont des graveurs, ateliers, souverains… ; survolez pour voir leurs pièces, cliquez pour le détail.</p>
+  ${Object.keys(NET_T).filter(k=>XP.net.types[k]).map(k=>{const l=D_NET.attrs.filter(a=>a.t===k).sort((a,b)=>b.items.length-a.items.length);return l.length?`<h4 style="color:${NET_T[k][1]}">${NET_T[k][0]}s</h4><div class="chips">${l.slice(0,8).map(a=>`<button class="chip" data-act="netPick" data-id="${esc(a.id)}">${esc(a.label)} · ${a.items.length}</button>`).join('')}</div>`:''}).join('')}
+  ${D_NET.attrs.length?'':`<p class="small">Renseignez Graveur, Atelier, Souverain, Trésor ou Série dans vos fiches pour faire apparaître les liens.</p>`}`;
+ const a=d.a;s.innerHTML=`<button class="mkedit" data-act="netPick" data-id="">${ic('x',12)} Vue d’ensemble</button><span class="eyebrow" style="color:${NET_T[a.t][1]}">${NET_T[a.t][0]}</span><h3>${esc(a.label)}</h3><p class="muted small">${pl(a.items.length,'pièce','pièces')}${(()=>{const y=a.items.filter(hasYear).map(i=>+i.year);return y.length?' · '+xSpan(Math.min(...y),Math.max(...y)):''})()}</p><div class="dynit">${a.items.map(xChip).join('')}</div>${a.t==='ruler'?`<p class="small" style="margin-top:8px">${xWiki(a.label,'Biographie sur Wikipédia')}</p>`:''}`;
+}
+let D_NET=null,NET_HL=null;
+ACT.netPick=t=>{const id=t.dataset.id;XP.net.pick=id||null;const d=id&&D_NET&&D_NET.nodes.find(n=>n.id===id);netSide(d||null);if(NET_HL)NET_HL(d||null,true)};
 function netDraw(){
- const box=$('#netBox');if(!box)return;const{nodes,links,total}=netData();
- $('#netInfo').textContent=nodes.length?`${pl(nodes.length,'pièce reliée','pièces reliées')} sur ${total} · ${pl(links.length,'lien','liens')}. Remplissez les champs Graveur, Atelier, Trésor et Surfrappe pour enrichir le réseau.`:'Aucune relation trouvée : renseignez les champs Graveur, Atelier, Trésor ou Surfrappe dans vos fiches.';
- if(!nodes.length){box.innerHTML='';return}
- const W=box.clientWidth||800,H=box.clientHeight||560;
- box.innerHTML='';const svg=d3.select(box).append('svg').attr('viewBox',`0 0 ${W} ${H}`).attr('width','100%').attr('height','100%').style('touch-action','none');
- const g=svg.append('g');svg.call(d3.zoom().scaleExtent([.3,6]).on('zoom',e=>g.attr('transform',e.transform)));
- const sim=d3.forceSimulation(nodes).force('link',d3.forceLink(links).id(d=>d.id).distance(34).strength(.5)).force('charge',d3.forceManyBody().strength(-60)).force('center',d3.forceCenter(W/2,H/2)).force('x',d3.forceX(W/2).strength(.04)).force('y',d3.forceY(H/2).strength(.04));
- const L=g.append('g').selectAll('line').data(links).join('line').attr('stroke',d=>NET_COL[d.t]).attr('stroke-opacity',.55).attr('stroke-width',1.4);
- const N=g.append('g').selectAll('g').data(nodes).join('g').style('cursor','pointer').on('click',(e,d)=>{if(!e.defaultPrevented)openDetail(d.id)})
-  .call(d3.drag().on('start',(e,d)=>{if(!e.active)sim.alphaTarget(.3).restart();d.fx=d.x;d.fy=d.y}).on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y}).on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=d.fy=null}));
- N.append('circle').attr('r',9).attr('fill','var(--surface-solid)').attr('stroke','var(--text)').attr('stroke-opacity',.5);
- N.append('image').attr('href',d=>thumbSrc(d.it)||'').attr('x',-8).attr('y',-8).attr('width',16).attr('height',16).attr('clip-path','circle(8px at 8px 8px)').attr('transform','translate(0,0)').style('display',d=>thumbSrc(d.it)?null:'none');
- N.append('title').text(d=>`${d.it.denomination}${hasYear(d.it)?' '+fmtYear(d.it.year):''}`);
- N.append('text').text(d=>d.it.denomination.slice(0,16)).attr('y',20).attr('text-anchor','middle').attr('font-size',9).attr('fill','currentColor').attr('opacity',.8);
- sim.on('tick',()=>{L.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);N.attr('transform',d=>`translate(${d.x},${d.y})`)});
+ const box=$('#netBox');if(!box||!window.d3)return;D_NET=netData();const{nodes,links}=D_NET;netSide(null);
+ if(!nodes.length){box.innerHTML='<div class="empty"><b>Aucun lien pour l’instant</b><p>Deux pièces sont reliées quand elles partagent un graveur, un atelier, un souverain, un trésor, une surfrappe ou une série.</p></div>';return}
+ const W=box.clientWidth||800,H=box.clientHeight||560;box.innerHTML='';
+ const svg=d3.select(box).append('svg').attr('viewBox',`0 0 ${W} ${H}`).attr('width','100%').attr('height','100%').style('touch-action','none'),g=svg.append('g');
+ const zoom=d3.zoom().scaleExtent([.2,6]).on('zoom',e=>g.attr('transform',e.transform));svg.call(zoom);
+ const sim=d3.forceSimulation(nodes).force('link',d3.forceLink(links).id(d=>d.id).distance(d=>40+d.source.r).strength(.7)).force('charge',d3.forceManyBody().strength(d=>d.a?-260:-50)).force('collide',d3.forceCollide(d=>d.r+4)).force('x',d3.forceX(W/2).strength(.05)).force('y',d3.forceY(H/2).strength(.05)).stop();
+ for(let k=0;k<260;k++)sim.tick();
+ const L=g.append('g').selectAll('line').data(links).join('line').attr('class','xnl').attr('stroke',d=>NET_T[d.t][1]);
+ const N=g.append('g').selectAll('g').data(nodes).join('g').attr('class',d=>d.a?'xna':'xnc').style('cursor','pointer');
+ N.filter(d=>d.a).append('circle').attr('r',d=>d.r).attr('fill',d=>NET_T[d.a.t][1]);
+ N.filter(d=>d.a).append('text').attr('class','xnal').attr('x',d=>d.r+5).attr('dy','.35em').text(d=>d.a.label.length>24?d.a.label.slice(0,23)+'…':d.a.label);
+ const C=N.filter(d=>d.it);C.append('circle').attr('r',d=>d.r).attr('class','xncb');
+ C.filter(d=>!!thumbSrc(d.it)).append('image').attr('href',d=>thumbSrc(d.it)).attr('x',-10).attr('y',-10).attr('width',20).attr('height',20).attr('clip-path','circle(10px at 10px 10px)').attr('preserveAspectRatio','xMidYMid slice');
+ N.append('title').text(d=>d.a?`${NET_T[d.a.t][0]} : ${d.a.label} · ${pl(d.a.items.length,'pièce','pièces')}`:`${d.it.denomination}${hasYear(d.it)?' · '+fmtYear(d.it.year):''}`);
+ const pos=()=>{L.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);N.attr('transform',d=>`translate(${d.x},${d.y})`)};pos();
+ /* cadrage initial sur l'ensemble */
+ const xs=nodes.map(d=>d.x),ys=nodes.map(d=>d.y),x0=Math.min(...xs)-40,x1=Math.max(...xs)+120,y0=Math.min(...ys)-40,y1=Math.max(...ys)+40,k=Math.min(2,.95*Math.min(W/(x1-x0),H/(y1-y0)));
+ svg.call(zoom.transform,d3.zoomIdentity.translate(W/2-k*(x0+x1)/2,H/2-k*(y0+y1)/2).scale(k));
+ const nb=new Map(nodes.map(d=>[d.id,new Set([d.id])]));links.forEach(l=>{nb.get(l.source.id).add(l.target.id);nb.get(l.target.id).add(l.source.id)});
+ NET_HL=(d,keep)=>{if(!d&&!keep&&XP.net.pick){d=nodes.find(n=>n.id===XP.net.pick)||null}const s=d?nb.get(d.id):null;N.classed('dim',n=>!!s&&!s.has(n.id));L.classed('dim',l=>!!s&&!(s.has(l.source.id)&&s.has(l.target.id))).classed('hl',l=>!!s&&(l.source.id===d.id||l.target.id===d.id))};
+ N.on('mouseenter',(e,d)=>NET_HL(d)).on('mouseleave',()=>NET_HL(null)).on('click',(e,d)=>{if(e.defaultPrevented)return;if(d.it)openDetail(d.it.id);else ACT.netPick({dataset:{id:XP.net.pick===d.id?'':d.id}})});
+ N.call(d3.drag().on('start',(e,d)=>{if(!e.active)sim.alphaTarget(.2).restart();d.fx=d.x;d.fy=d.y}).on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y}).on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=d.fy=null}));
+ sim.on('tick',pos);
+ if(XP.net.pick){const d=nodes.find(n=>n.id===XP.net.pick);if(d){netSide(d);NET_HL(d,true)}}
 }
 
-/* ---------- sunburst ---------- */
+/* =====================================================================
+   SUNBURST
+   ===================================================================== */
+const metalFam=it=>{const m=norm(it.metal);if(!m)return'Métal non renseigné';if(/\bor\b|gold|aureus|electrum/.test(m))return'Or et électrum';if(/argent|silver|billon/.test(m))return'Argent et billon';if(/nickel|cupronickel|maillechort/.test(m))return'Nickel et cupronickel';if(/alumin/.test(m))return'Aluminium';if(/acier|fer\b|steel|zinc|iron/.test(m))return'Fer, acier, zinc';if(/bronze|cuivre|laiton|copper|brass|orichalque|potin/.test(m))return'Cuivre et alliages';return'Autres métaux'};
+const METAL_COL={'Or et électrum':'#d4af37','Argent et billon':'#aab6c2','Cuivre et alliages':'#c27a4a','Nickel et cupronickel':'#7fa0a8','Aluminium':'#9fb3cc','Fer, acier, zinc':'#6e7a86','Autres métaux':'#9a7fb5','Métal non renseigné':'#5c6066'};
+const SUN_MODES={geo:['Géographie','continent, pays, époque, souverain'],time:['Époques','époque, siècle, pays'],metal:['Métaux','famille de métal, pays']};
 function sunTree(){
- const root={name:'Collection',children:[]},get=(p,n)=>p.children.find(c=>c.name===n)||(p.children.push({name:n,children:[]}),p.children[p.children.length-1]);
- xpOwned().forEach(it=>{
-  const path=[contOf(it),cname(it.country)||it.issuer||'Pays inconnu',epochOf(it),(it.ruler||'').trim()||'Souverain non renseigné'];
-  let p=root;path.forEach(n=>{p=get(p,n)});
-  p.children.push({name:it.denomination||'Sans nom',value:qtyOf(it),id:it.id,country:it.country});
- });
+ const mode=XP.sun.mode,root={name:'Collection',children:[]},get=(p,n)=>p.children.find(c=>c.name===n)||(p.children.push({name:n,children:[]}),p.children[p.children.length-1]);
+ xpOwned().forEach(it=>{const cn=cname(it.country)||it.issuer||'Pays inconnu',e=hasYear(it)?eraOfY(+it.year).n:'Sans date';
+  const path=mode==='time'?[e,hasYear(it)?xCentury(+it.year):'Sans date',cn]:mode==='metal'?[metalFam(it),cn]:[contOf(it),cn,e,(xRuler(it)||{}).n||(it.ruler||'').trim()||'Souverain non renseigné'];
+  let p=root;path.forEach(n=>{p=get(p,n)});p.children.push({name:it.denomination||'Sans nom',value:qtyOf(it),id:it.id,country:it.country})});
  return root;
 }
-function viewSun(){return `<div class="panel glass"><p class="muted small">Du centre vers l’extérieur : continent, pays, époque, souverain, dénomination. Cliquez un secteur pour zoomer, le centre pour remonter.</p><div class="actions" id="sunCtl" style="margin-top:6px"></div></div>
- <div class="panel glass" style="padding:8px"><div id="sunBox" style="display:flex;justify-content:center"></div></div>`}
+const sunCol=n=>{const m=XP.sun.mode;if(m==='time'){const e=XP_ERAS.find(x=>x.n===n);return e?e.c:'#7d8288'}if(m==='metal')return METAL_COL[n]||'#7d8288';return CONT_COL[n]||'#7d8288'};
+function viewSun(){
+ return `<div class="panel glass xsunbar"><div class="seg">${Object.entries(SUN_MODES).map(([k,[l]])=>`<button class="${XP.sun.mode===k?'on':''}" data-act="sunMode" data-m="${k}">${l}</button>`).join('')}</div><span class="muted small">Du centre vers l’extérieur : ${SUN_MODES[XP.sun.mode][1]}, dénomination. Cliquez un secteur pour zoomer, le centre pour remonter.</span></div>
+ <div class="xsunwrap"><div class="panel glass xsunbox"><nav class="xcrumb" id="sunCrumb"></nav><div id="sunBox"></div></div><aside class="panel glass xside" id="sunSide"></aside></div>`;
+}
+ACT.sunMode=t=>{XP.sun.mode=t.dataset.m;render()};
+let SUN_CLK=null;
+ACT.sunGo=t=>{if(SUN_CLK)SUN_CLK(+t.dataset.i)};
 function sunDraw(){
- const box=$('#sunBox');if(!box)return;
+ const box=$('#sunBox');if(!box||!window.d3)return;
  const data=sunTree();if(!data.children.length){box.innerHTML='<div class="empty"><b>Rien à afficher</b><p>Ajoutez des pièces à la collection.</p></div>';return}
- const S=Math.min(box.parentElement.clientWidth-20,720),R=S/2;
+ const S=Math.max(260,Math.min(box.clientWidth-10,580)),R=S/2;
  const h=d3.hierarchy(data).sum(d=>d.value||0).sort((a,b)=>b.value-a.value);
- d3.partition().size([2*Math.PI,h.height+1])(h);h.each(d=>d.cur=d);
- const col=d3.scaleOrdinal(d3.schemeTableau10).domain(h.children.map(c=>c.data.name)),arc=d3.arc().startAngle(d=>d.x0).endAngle(d=>d.x1).padAngle(d=>Math.min((d.x1-d.x0)/2,.005)).padRadius(R/2).innerRadius(d=>d.y0*R/(h.height+1)).outerRadius(d=>Math.max(d.y0*R/(h.height+1),d.y1*R/(h.height+1)-1));
- box.innerHTML='';const svg=d3.select(box).append('svg').attr('viewBox',[-R,-R,S,S]).attr('width',S).attr('height',S).style('font','11px system-ui,sans-serif');
- const top=d=>d.ancestors().reverse()[1],fill=d=>d.depth?d3.color(col(top(d).data.name)).brighter(d.depth*.25):'transparent';
- const path=svg.append('g').selectAll('path').data(h.descendants().slice(1)).join('path').attr('fill',fill).attr('fill-opacity',d=>vis(d.cur)?1:0).attr('d',d=>arc(d.cur)).style('cursor','pointer').on('click',(e,d)=>clk(d));
+ d3.partition().size([2*Math.PI,h.height+1])(h);const all=h.descendants();all.forEach((d,i)=>{d.cur=d;d.ix=i});
+ const ring=R/Math.min(4,h.height+1),VIS=3;
+ const arc=d3.arc().startAngle(d=>d.x0).endAngle(d=>d.x1).padAngle(d=>Math.min((d.x1-d.x0)/2,.006)).padRadius(R/2).innerRadius(d=>d.y0*ring).outerRadius(d=>Math.max(d.y0*ring,d.y1*ring-1.5)).cornerRadius(3);
+ box.innerHTML='';const svg=d3.select(box).append('svg').attr('viewBox',[-R,-R,S,S]).attr('width',S).attr('height',S).attr('class','xsun');
+ const top=d=>d.ancestors().reverse()[1],fill=d=>{const c=d3.color(sunCol(top(d).data.name));return d.depth>1?c.brighter((d.depth-1)*.32).formatHex():c.formatHex()};
+ const visA=d=>d.y1<=VIS+1&&d.y0>=1&&d.x1>d.x0,labA=d=>visA(d)&&(d.x1-d.x0)*(d.y0+d.y1)/2*ring>13;   // assez d'épaisseur pour une ligne de texte
+ const fit=n=>{const m=Math.max(3,Math.floor((ring-8)/6.2));return n.length>m?n.slice(0,m-1)+'…':n};
+ const path=svg.append('g').selectAll('path').data(all.slice(1)).join('path').attr('fill',fill).attr('fill-opacity',d=>visA(d.cur)?(d.children?.92:.75):0).attr('pointer-events',d=>visA(d.cur)?'auto':'none').attr('d',d=>arc(d.cur)).style('cursor','pointer').on('click',(e,d)=>clk(d.children?d:d.parent));
  path.append('title').text(d=>`${d.ancestors().map(x=>x.data.name).reverse().slice(1).join(' › ')}\n${pl(d.value,'exemplaire','exemplaires')}`);
- const lab=svg.append('g').attr('pointer-events','none').attr('text-anchor','middle').selectAll('text').data(h.descendants().slice(1)).join('text').attr('fill','#fff').attr('fill-opacity',d=>+lv(d.cur)).attr('transform',d=>tr(d.cur)).text(d=>d.data.name.length>16?d.data.name.slice(0,15)+'…':d.data.name);
- const ctr=svg.append('circle').datum(h).attr('r',R/(h.height+1)).attr('fill','none').attr('pointer-events','all').style('cursor','pointer').on('click',(e,d)=>clk(d.cur.parent||h));
- const info=svg.append('text').attr('text-anchor','middle').attr('fill','currentColor').attr('font-size',13).attr('pointer-events','none');
- function setInfo(n){info.selectAll('tspan').remove();info.append('tspan').attr('x',0).attr('dy','-.2em').attr('font-weight',700).text(n.data.name.slice(0,22));info.append('tspan').attr('x',0).attr('dy','1.3em').attr('opacity',.7).text(pl(n.value,'exemplaire','exemplaires'))}
- setInfo(h);
- function ctl(n){const c=$('#sunCtl');if(!c)return;const cty=n.ancestors().find(x=>x.depth===2);
-  c.innerHTML=cty&&cty.data.children?`<button class="btn sm" data-act="sunShow" data-c="${esc(cty.children[0].children?.[0]?.children?.[0]?.data.country||cty.leaves()[0].data.country||'')}">${ic('search',14)} Voir ${esc(cty.data.name)} dans la collection</button>`:''}
- function vis(d){return d.y1<=3+h.height&&d.y0>=1&&d.x1>d.x0}
- function lv(d){return d.y1<=h.height+1&&d.y0>=1&&(d.y1-d.y0)*(d.x1-d.x0)>.03}
- function tr(d){const x=(d.x0+d.x1)/2*180/Math.PI,y=(d.y0+d.y1)/2*R/(h.height+1);return`rotate(${x-90}) translate(${y},0) rotate(${x<180?0:180})`}
- function clk(p){
-  ctr.datum(p);setInfo(p);ctl(p);
-  h.each(d=>d.target={x0:Math.max(0,Math.min(1,(d.x0-p.x0)/(p.x1-p.x0)))*2*Math.PI,x1:Math.max(0,Math.min(1,(d.x1-p.x0)/(p.x1-p.x0)))*2*Math.PI,y0:Math.max(0,d.y0-p.depth),y1:Math.max(0,d.y1-p.depth)});
-  const t=svg.transition().duration(600);
-  path.transition(t).tween('data',d=>{const i=d3.interpolate(d.cur,d.target);return u=>d.cur=i(u)}).attr('fill-opacity',d=>d.target.y1<=3&&d.target.y0>=1&&d.target.x1>d.target.x0?1:0).attrTween('d',d=>()=>arc(d.cur));
-  lab.transition(t).attr('fill-opacity',d=>+(d.target.y1<=3&&d.target.y0>=1&&(d.target.y1-d.target.y0)*(d.target.x1-d.target.x0)>.03)).attrTween('transform',d=>()=>tr(d.cur));
+ const tr=d=>{const x=(d.x0+d.x1)/2*180/Math.PI,y=(d.y0+d.y1)/2*ring;return`rotate(${x-90}) translate(${y},0) rotate(${x<180?0:180})`};
+ const lab=svg.append('g').attr('pointer-events','none').attr('text-anchor','middle').selectAll('text').data(all.slice(1)).join('text').attr('class','xsunl').attr('dy','.35em').attr('opacity',d=>+labA(d.cur)).attr('transform',d=>tr(d.cur)).text(d=>fit(d.data.name));
+ const ctr=svg.append('circle').datum(h).attr('r',ring-2).attr('class','xsunc').on('click',(e,d)=>clk(d.parent||h));
+ const info=svg.append('g').attr('pointer-events','none').attr('text-anchor','middle');
+ const total=h.value;let cur=h;
+ function setInfo(n){info.selectAll('*').remove();info.append('text').attr('class','xsunn').attr('dy','-.3em').text(n.data.name.length>18?n.data.name.slice(0,17)+'…':n.data.name);info.append('text').attr('class','xsunv').attr('dy','1.1em').text(`${pl(n.value,'ex.','ex.')}${n.depth?' · '+Math.round(n.value/total*100)+' %':''}`)}
+ function side(n){const c=$('#sunCrumb'),s=$('#sunSide');
+  if(c)c.innerHTML=n.ancestors().reverse().map((a,i,arr)=>i<arr.length-1?`<button class="link" data-act="sunGo" data-i="${a.ix}">${esc(a.data.name)}</button><span>›</span>`:`<b>${esc(a.data.name)}</b>`).join('');
+  if(!s)return;const ch=(n.children||[]).slice().sort((a,b)=>b.value-a.value),mx=ch.length?ch[0].value:1,col=x=>fill(x.depth?x:h.children[0]);
+  const cty=n.ancestors().find(a=>a.children&&a.leaves().every(l=>l.data.country===a.leaves()[0].data.country)&&a.depth>0&&a.leaves()[0].data.country);
+  s.innerHTML=`<h3>${esc(n.data.name)}</h3><p class="muted small">${pl(n.value,'exemplaire','exemplaires')}${n.depth?` · ${Math.round(n.value/total*100)} % de la collection`:''}</p>
+  <ul class="xsunlist">${ch.map(x=>`<li>${x.children?`<button data-act="sunGo" data-i="${x.ix}">`:`<button data-act="open" data-id="${x.data.id}">`}<span class="xsn"><i style="background:${col(x)}"></i>${esc(x.data.name)}</span><span class="xsb"><i style="width:${Math.round(x.value/mx*100)}%;background:${col(x)}"></i></span><b>${x.value}</b></button></li>`).join('')}</ul>
+  ${cty?`<button class="btn sm" data-act="sunShow" data-c="${esc(cty.leaves()[0].data.country)}" style="margin-top:10px">${ic('search',14)} Voir ${esc(cname(cty.leaves()[0].data.country))} dans la collection</button>`:''}`}
+ function clk(p){if(!p)return;cur=p;ctr.datum(p);setInfo(p);side(p);
+  all.forEach(d=>d.target={x0:Math.max(0,Math.min(1,(d.x0-p.x0)/(p.x1-p.x0)))*2*Math.PI,x1:Math.max(0,Math.min(1,(d.x1-p.x0)/(p.x1-p.x0)))*2*Math.PI,y0:Math.max(0,d.y0-p.depth),y1:Math.max(0,d.y1-p.depth)});
+  const t=svg.transition().duration(650);
+  path.transition(t).tween('data',d=>{const i=d3.interpolate(d.cur,d.target);return u=>d.cur=i(u)}).attr('fill-opacity',d=>visA(d.target)?(d.children?.92:.75):0).attr('pointer-events',d=>visA(d.target)?'auto':'none').attrTween('d',d=>()=>arc(d.cur));
+  lab.transition(t).attr('opacity',d=>+labA(d.target)).attrTween('transform',d=>()=>tr(d.cur));
  }
- ctl(h);
+ SUN_CLK=i=>clk(all[i]);setInfo(h);side(h);
+ path.on('mouseenter',(e,d)=>setInfo(d)).on('mouseleave',()=>setInfo(cur));
 }
 ACT.sunShow=t=>{if(t.dataset.c)go('collection',{filters:{country:t.dataset.c}})};
 
+/* =====================================================================
+   TABLE DE TRAVAIL
+   ===================================================================== */
 /* ---------- table de travail ---------- */
 function lotOf(id){return(state.lots||[]).find(l=>l.id===id)}
 const lotAssigned=()=>new Set((state.lots||[]).flatMap(l=>l.items));
@@ -170,4 +186,4 @@ document.addEventListener('dragover',e=>{if(e.target.closest&&e.target.closest('
 document.addEventListener('dragleave',e=>{const d=e.target.closest&&e.target.closest('[data-drop]');if(d)d.classList.remove('over')});
 document.addEventListener('drop',e=>{const d=e.target.closest&&e.target.closest('[data-drop]');if(!d)return;const raw=e.dataTransfer.getData('text/nummus-tiles');if(!raw)return;e.preventDefault();lotMove(JSON.parse(raw),d.dataset.drop)});
 
-function afterExplore(){const t=ui.xpTab||'dyn';if(t==='net')netDraw();else if(t==='sun')sunDraw()}
+function afterExplore(){const t=ui.xpTab||'net';if(t==='net')netDraw();else if(t==='sun')sunDraw()}

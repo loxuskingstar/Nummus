@@ -7,8 +7,8 @@
      · ce que vous écrivez ou rattachez : récit, étapes, repères sur la photo, extraits de Wikipédia (avec lien et licence).
    Wikipédia n'est interrogée que lorsque vous le demandez ; seuls les mots cherchés lui sont envoyés.
    ===================================================================== */
-addModule('histoire','Histoire','book','Récits, frise historique, personnages, familles de monnaies, parcours guidés, trésors et décodeur de légendes.',{after:'timeline',view:()=>viewHistoire(),after_:()=>afterHistoire(),vit:true});
-const HS={tab:'recits',era:'',kind:'',all:false,q:'',tour:null,hoard:null,dec:'',decEra:'',open:new Set()};
+addModule('histoire','Histoire','book','Grandes époques et frise de la collection, dynasties et personnages, familles de monnaies, récits et décodeur de légendes.',{after:'timeline',view:()=>viewHistoire(),after_:()=>afterHistoire(),vit:true});
+const HS={tab:'epoques',q:'',tour:null,dec:'',decEra:'',open:new Set()};
 const rx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const wikiURL=w=>{const en=w.startsWith('en:');return`https://${en?'en':'fr'}.wikipedia.org/wiki/${encodeURIComponent((en?w.slice(3):w).replace(/ /g,'_'))}`};
 const wikiA=(w,l='Wikipédia')=>`<a class="link" href="${esc(wikiURL(w))}" target="_blank" rel="noopener noreferrer">${esc(l)}</a>`;
@@ -273,7 +273,7 @@ EXT.detail.unshift(i=>{
 });
 
 /* ---------- onglets ---------- */
-const HS_TABS=[['recits','Récits'],['frise','Frise'],['gens','Personnages'],['familles','Familles'],['parcours','Parcours'],['tresors','Trésors'],['decodeur','Décodeur']];
+const HS_TABS=[['epoques','Époques','clock'],['dyn','Dynasties','tree'],['familles','Familles et unions','layers'],['recits','Récits','book'],['decodeur','Décodeur','search']];
 const miniBtn=i=>`<button data-act="rcGo" data-id="${esc(i.id)}" title="${esc(i.denomination)}"><span class="mini">${thumb(i,22)}</span><span class="small">${esc(i.denomination)}${hasYear(i)?`<br><span class="muted">${esc(yearSpan(i))}</span>`:''}</span></button>`;
 const minis=(l,n=8)=>`<div class="nbmini rel">${l.slice(0,n).map(miniBtn).join('')}</div>${l.length>n?`<p class="muted small">et ${l.length-n} de plus</p>`:''}`;
 const hsOwned=()=>pool().filter(i=>i.status!=='wish');
@@ -281,13 +281,6 @@ function hsRecits(L){
  const score=i=>(i.story?4:0)+(i.anecdote?2:0)+srcList(i).length+(tripOf(i).length?1:0)+((i.pins||[]).length?1:0),q=norm(HS.q),l=L.filter(i=>!q||searchText(i).includes(q)).sort((a,b)=>score(b)-score(a)||(hasYear(a)?+a.year:1e9)-(hasYear(b)?+b.year:1e9)),done=L.filter(i=>score(i)).length;
  return `<p class="muted">${pl(done,'fiche a','fiches ont')} déjà un récit, une anecdote, un voyage ou une source. Les autres affichent des repères automatiques.</p><input class="hsq" data-in="hsq" value="${esc(HS.q)}" placeholder="Filtrer…" aria-label="Filtrer les récits">
  <div class="hsl">${l.slice(0,120).map(i=>`<button class="panel glass hsc" data-act="rcGo" data-id="${esc(i.id)}"><span class="mini">${thumb(i,30)}</span><span><b>${esc(i.denomination)}</b><small class="muted">${esc(subtitle(i))}</small><small>${esc(i.story?cutTxt(i.story.replace(/[#*_>`]/g,''),110):i.anecdote?cutTxt(i.anecdote,110):ledeOf(i))}</small></span></button>`).join('')}</div>${l.length>120?'<p class="muted small">Les 120 premières sont affichées : utilisez le filtre.</p>':''}`;
-}
-function hsFrise(L){
- const p=PERIODS.find(x=>x[0]===HS.era),its=L.filter(hasYear),zs=new Set(its.map(i=>i.country).filter(Boolean));if(its.some(isRoman))zs.add('R');
- const hit=e=>its.filter(i=>{const[a,b]=spanY(i);return a<=e.b&&b>=e.a&&(e.z.includes(i.country)||(e.z.includes('R')&&isRoman(i))||(e.z.includes('*')&&e.b-e.a<12))});
- const l=H_EVENTS.filter(e=>(!p||((p[2]===null||e.b>=p[2])&&(p[3]===null||e.a<=p[3])))&&(!HS.kind||e.t===HS.kind)).map(e=>({e,its:hit(e)})).filter(x=>HS.all||x.its.length||x.e.z.some(z=>zs.has(z)));
- return `<div class="toolbar"><select data-ch="hsEra" aria-label="Époque">${opt([['','Toutes les époques'],...PERIODS.map(x=>[x[0],x[1]])],HS.era)}</select><div class="seg">${[['','Tout'],...Object.entries(H_KIND)].map(([k,n])=>`<button class="${HS.kind===k?'on':''}" data-act="hsKind" data-v="${k}">${n}</button>`).join('')}</div><label class="btn"><input type="checkbox" data-ch="hsAll" ${HS.all?'checked':''}> Hors de mes pays aussi</label></div>
- <div class="frise">${l.map(({e,its})=>`<div class="fr ${its.length?'on':''}"><time>${esc(fmtYear(e.a))}${e.b>e.a?`<br><small>→ ${esc(fmtYear(e.b))}</small>`:''}</time><div><b>${esc(e.n)}</b> <span class="chip">${H_KIND[e.t]}</span> ${wikiA(e.w)}${its.length?minis(its,6):''}</div></div>`).join('')||'<p class="muted">Rien pour ces filtres.</p>'}</div>`;
 }
 function hsGroups(L){
  const R=new Map(),O={engraver:new Map(),portrait:new Map()};
@@ -298,11 +291,6 @@ function hsGroups(L){
 function personCard(g){
  const k=norm(g.n),c=state.people.find(p=>p.id===k),w=c?c.title:g.r?H_PAGE[g.r.n]||g.r.n.replace(/’/g,"'"):'';
  return `<article class="panel glass"><h3>${esc(g.n)}</h3>${g.r?`<p class="muted small">${esc(fmtYear(g.r.a))} – ${g.r.b===9999?'en cours':esc(fmtYear(g.r.b))} · ${esc(g.r.d)}</p>`:''}${c&&c.text?`<p class="small" style="margin-top:6px">${esc(c.text)}</p><p class="muted small">${wikiA(c.title)}, CC BY-SA 4.0</p>`:`<p class="small">${w?wikiA(w):''}${vit()?'':` <button class="btn sm" data-act="ppl" data-n="${esc(g.n)}" data-w="${esc(w)}">Charger la notice</button>`}</p>`}${minis(g.its,4)}</article>`;
-}
-function hsGens(L){
- const g=hsGroups(L),dy=new Map();g.R.forEach(x=>{const k=x.r?x.r.d:'Autres souverains et autorités';(dy.get(k)||dy.set(k,[]).get(k)).push(x)});
- const first=l=>Math.min(...l.map(x=>x.r?x.r.a:9998)),sec=(t,l)=>l.length?`<section class="nbgroup"><h2>${t}</h2><div class="nbwho">${l.map(personCard).join('')}</div></section>`:'';
- return [...dy].sort((a,b)=>first(a[1])-first(b[1])).map(([d,l])=>sec(esc(d),l.sort((a,b)=>(a.r?a.r.a:0)-(b.r?b.r.a:0)))).join('')+sec('Personnages des billets',g.P)+sec('Graveurs',g.E.sort((a,b)=>b.its.length-a.its.length))||'<p class="muted">Renseignez le souverain, le graveur ou le personnage représenté pour peupler cette page.</p>';
 }
 function hsFam(L){
  const by=new Map(H_FAMILIES.map(f=>[f.k,new Map()]));L.forEach(i=>{const f=familyOf(i);if(f){const m=by.get(f.f.k);(m.get(f.branch)||m.set(f.branch,[]).get(f.branch)).push(i)}});
@@ -315,32 +303,23 @@ function hsTours(L){
  if(!t)return `<div class="nbwho">${H_TOURS.map(x=>{const s=tourRun(x,L),n=s.filter(y=>y.its.length).length;return `<button class="panel glass hst" data-act="hsTour" data-v="${x.k}"><h3>${esc(x.n)}</h3><p class="small">${esc(x.t)}</p><div class="pbar"><i style="width:${n/s.length*100}%"></i></div><span class="muted small">${n} étape${n>1?'s':''} sur ${s.length} dans votre collection</span></button>`}).join('')}</div>`;
  return `<button class="btn sm" data-act="hsTour" data-v="">${ic('rewind',14)} Tous les parcours</button><h2 style="margin:12px 0 4px">${esc(t.n)}</h2><p class="muted">${esc(t.t)}</p><div class="frise">${tourRun(t,L).map((s,k)=>`<div class="fr ${s.its.length?'on':''}"><time>${k+1}</time><div><b>${esc(s.n)}</b><p class="small">${esc(s.x)}</p>${s.its.length?minis(s.its.sort((a,b)=>(+a.year||0)-(+b.year||0)),8):`<p class="muted small">Rien dans votre collection pour cette étape.${vit()?'':` <button class="btn sm" data-act="hsWish" data-n="${esc(s.n)}" data-t="${esc(t.n)}">${ic('star',13)} Ajouter à la wishlist</button>`}</p>`}</div></div>`).join('')}</div>`;
 }
-function hsTresors(L){
- const mine=h=>L.filter(i=>hoardOf(i)===h),near=h=>L.filter(i=>{if(!hasYear(i)||i.type==='note')return false;const[a,b]=spanY(i);return a<=h.b&&b>=h.a});
- const own=new Map();L.forEach(i=>{const n=(i.hoard||'').trim();if(n&&!hoardOf(i)&&!(vit()&&privateKeys().has('hoard'))){const k=norm(n);(own.get(k)||own.set(k,{n,its:[]}).get(k)).its.push(i)}});
- const s=H_HOARDS.find(h=>h.k===HS.hoard);
- return `<p class="muted">De grands trésors et épaves, pour situer les types que vous possédez. « Même époque » compare seulement les dates : cela ne veut pas dire que votre pièce en provient.</p><div class="agrid" style="margin-top:12px"><div class="map glass" id="hdmap"></div><aside class="panel glass">${s?`<div class="mhead"><h2>${esc(s.n)}</h2><button class="x" data-act="hsHoard" data-v="" aria-label="Retour">${ic('x',20)}</button></div><p>${esc(s.t)}.</p><p class="muted small">Découvert en ${s.f}. Monnaies ou objets de ${esc(fmtYear(s.a))} à ${esc(fmtYear(s.b))} environ. ${wikiA(s.w)}</p>${mine(s).length?`<h3 style="margin-top:12px">Rattachées à ce trésor dans vos fiches</h3>${minis(mine(s))}`:''}${near(s).length?`<h3 style="margin-top:12px">Vos pièces de la même époque</h3>${minis(near(s))}`:''}`
- :`<h2>Trésors</h2><div class="plist">${H_HOARDS.map(h=>`<div class="row" data-act="hsHoard" data-v="${h.k}" tabindex="0" style="grid-template-columns:1fr auto"><span><b>${esc(h.n)}</b><br><small class="muted">découvert en ${h.f}</small></span><span class="muted">${near(h).length||''}</span></div>`).join('')}</div>`}</aside></div>
- ${own.size?`<h2 style="margin:24px 0 10px">Vos lots et trouvailles</h2><div class="nbwho">${[...own.values()].map(o=>`<article class="panel glass"><h3>${esc(o.n)}</h3>${minis(o.its)}</article>`).join('')}</div>`:''}`;
-}
 function decResults(){const c=cashRead(HS.dec),l=HS.dec.trim()?decodeLegend(HS.dec.replace(/[\u3400-\u9FFF]/g,' '),HS.decEra):[];if(c)return cashHTML({...c.e,r:c})+(l.length?decodeHTML(l):'');return l.length?decodeHTML(l):'<p class="muted">Le résultat apparaît ici. Exemples : <code>IMP CAES NERVA TRAIAN AVG GERM P M</code>, <code>LVD XIIII D G FR ET NAV REX</code>, <code>E PLURIBUS UNUM</code>, <code>乾隆通寶</code>, <code>ضرب في قسطنطينيه</code>.</p>'}
 const hsDecodeur=()=>`<div class="cols"><section class="panel glass"><h2>Légende</h2><p class="muted small">Recopiez le texte gravé ; points et séparateurs sont ignorés, U et V se valent.</p><textarea data-in="hsdec" rows="3" aria-label="Légende à décoder">${esc(HS.dec)}</textarea><div class="seg" style="margin:10px 0">${[['','Toutes'],['R','Romaine'],['F','Royale, moderne et islamique']].map(([k,n])=>`<button class="${HS.decEra===k?'on':''}" data-act="hsDecEra" data-v="${k}">${n}</button>`).join('')}</div><div id="decout">${decResults()}</div><details style="margin-top:14px"><summary>Les figures des revers romains</summary>${iconoHTML(H_ICONO)}</details></section>
  <section class="panel glass"><h2>Date</h2><p class="muted small">« An 12 », « MDCCLXXXIX », 1335 (Hégire), « 1223/25 » (sultan ottoman), « Meiji 10 », « 昭和五十年 », « L IΓ » (Alexandrie)…</p><input data-in="hsdate" aria-label="Date à convertir" placeholder="An 12"><div id="dateout" style="margin-top:10px"></div>
  <h2 style="margin-top:22px">Exergue romain</h2><p class="muted small">Marque d’atelier des monnaies du Bas-Empire, sous le revers : préfixe, atelier, officine.</p><input data-in="hsmint" aria-label="Marque d’exergue" placeholder="PLG, TRP, SMANTB, CONOB…"><div id="mintout" style="margin-top:10px"></div><h2 style="margin-top:22px">Lettres d’atelier</h2>${H_MINTMARKS.filter(m=>Object.keys(m.l).length>1).map(m=>`<details><summary>${esc(cname(m.z))}, ${m.a}${m.b===9999?' à nos jours':' à '+m.b}</summary><div class="chips">${Object.entries(m.l).map(([k,n])=>`<span class="chip"><b>${esc(k)}</b> ${esc(n)}</span>`).join('')}</div></details>`).join('')}<details><summary>Ateliers du Bas-Empire (exergue)</summary><div class="chips">${H_RMINT.map(([c,n,l])=>`<span class="chip"><b>${esc(c.split('|')[0])}</b> ${esc(n)} <span class="muted">(${esc(l)})</span></span>`).join('')}</div></details><p class="muted small">Attributions courantes : certaines lettres ont changé de ville au cours du temps. À confirmer dans un catalogue (RIC pour l’Empire romain).</p></section></div>`;
 function viewHistoire(){
  const L=hsOwned();
- return `<header class="head"><div><h1>Histoire</h1><p class="sub">D’où viennent vos pièces et billets, qui les a émis, ce qui se passait alors.</p></div></header><div class="toolbar"><div class="seg hstabs">${HS_TABS.map(([k,n])=>`<button class="${HS.tab===k?'on':''}" data-act="hsTab" data-v="${k}">${n}</button>`).join('')}</div></div>
- ${L.length||HS.tab==='decodeur'?({recits:hsRecits,frise:hsFrise,gens:hsGens,familles:hsFam,parcours:hsTours,tresors:hsTresors,decodeur:hsDecodeur})[HS.tab](L):'<div class="empty glass"><b>Rien à raconter pour l’instant</b><p>Ajoutez une pièce ou un billet avec son année et son pays : son contexte apparaîtra ici.</p></div>'}`;
+ const T={epoques:hsEpoques,dyn:hsDyn,familles:hsFam,recits:hsRecits,decodeur:hsDecodeur};if(!T[HS.tab])HS.tab='epoques';
+ return `${xHead('Histoire','D’où viennent vos pièces et billets, qui les a émis, ce qui se passait alors.')}${xTabs(HS.tab,HS_TABS,'hsTab')}
+ ${L.length||HS.tab==='decodeur'?T[HS.tab](L):'<div class="empty glass"><b>Rien à raconter pour l’instant</b><p>Ajoutez une pièce ou un billet avec son année et son pays : son contexte apparaîtra ici.</p></div>'}`;
 }
-function afterHistoire(){
- if(HS.tab==='tresors'&&$('#hdmap'))mountMap($('#hdmap'),{geo:H_HOARDS.map(h=>({key:h.k,lat:h.lat,lon:h.lon,count:1,h})),geoTip:d=>`<b>${esc(d.h.n)}</b><br>${esc(d.h.t)}`,geoSel:()=>HS.hoard,geoClick:k=>{HS.hoard=k;render()}});
-}
+function afterHistoire(){if(HS.tab==='epoques')friseDraw()}
 const saveOn=async(id,ch)=>{const it=state.items.find(i=>i.id===id);return !!it&&await putItems([{...it,...ch(it),updated:Date.now()}])};
 Object.assign(ACT,{
- hsTab:t=>{HS.tab=t.dataset.v;HS.tour=HS.hoard=null;render()},hsKind:t=>{HS.kind=t.dataset.v;render()},hsTour:t=>{HS.tour=t.dataset.v||null;render();scrollTo(0,0)},hsHoard:t=>{HS.hoard=t.dataset.v||null;render()},hsDecEra:t=>{HS.decEra=t.dataset.v;render()},
+ hsTab:t=>{HS.tab=t.dataset.v;HS.tour=null;render()},hsTour:t=>{HS.tour=t.dataset.v||null;render();scrollTo(0,0)},hsDecEra:t=>{HS.decEra=t.dataset.v;render()},
  hsWish:t=>openForm(null,{status:'wish',denomination:t.dataset.n,notes:`Parcours « ${t.dataset.t} »`}),
  rcGo:t=>{const id=t.dataset.id;if(!$('#modal').hidden)closeModal();setTimeout(()=>go('recit:'+id),30)},rcBack:()=>go('histoire'),
- empFrom:t=>{EMP.y=+t.dataset.y;EMP.sel=+t.dataset.i;go('empires')},
+ empFrom:t=>{EMP.y=+t.dataset.y;EMP.sel=+t.dataset.i;XQ.geo.tab='old';go('atlas')},
  storyEdit:t=>{const i=state.items.find(x=>x.id===t.dataset.id);if(i)promptModal('Le récit de cette pièce',`<p class="muted small" style="margin-bottom:8px">Markdown accepté. Quelques pistes : qui l’a émise et pourquoi, ce qu’elle représente, où elle a circulé, comment elle est arrivée chez vous.</p><textarea id="st_t" rows="12" style="width:100%" aria-label="Récit">${esc(i.story||'')}</textarea>`,'storyOk','Enregistrer',`data-id="${esc(i.id)}"`)},
  wikiOpen:t=>{const i=state.items.find(x=>x.id===t.dataset.id);if(!i)return;WK.id=i.id;WK.res=[];WK.q=wikiIdeas(i)[0]||'';wikiModal(i)},
  wikiIdea:t=>{WK.q=t.dataset.v;wikiSearch()},
@@ -358,7 +337,6 @@ Object.assign(SUBMIT,{
  storyOk:async f=>{const s=$('#st_t').value.trim(),id=f.dataset.id;if(await saveOn(id,()=>({story:s}))){closeModal();render()}},
  wikiGo:()=>{WK.q=$('#wk_q').value.trim();if(WK.q)wikiSearch()},
 });
-Object.assign(CH,{hsEra:t=>{HS.era=t.value;render()},hsAll:t=>{HS.all=t.checked;render()}});
 const hsFilter=debounce(()=>{if(view!=='histoire'||HS.tab!=='recits')return;render();const e=$('.hsq');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},250);
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.in;
  if(k==='hsdec'){HS.dec=e.target.value;$('#decout').innerHTML=decResults()}else if(k==='hsdate')$('#dateout').innerHTML=datesHTML(e.target.value);else if(k==='hsmint'){const r=romanMint(e.target.value);$('#mintout').innerHTML=e.target.value.trim()?r?`<p><b>${esc(r.city)}</b> (${esc(r.lat)})${r.off?`, ${esc(offTxt(r.off))}`:''}</p>`:'<p class="muted small">Marque non reconnue.</p>':''}else if(k==='hsq'){HS.q=e.target.value;hsFilter()}});

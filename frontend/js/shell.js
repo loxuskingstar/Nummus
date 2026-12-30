@@ -84,12 +84,14 @@ const PRIMARY=['home','collection'];
 /* groupes du menu haut : un module inconnu (ajouté plus tard) tombe dans le dernier groupe */
 const NAV_GROUPS=[
  ['build','Constituer','layers',['entry','wishlist','favorites','catalogs','series','notes','quick','doubles']],
- ['explore','Explorer','globe',['histoire','atlas','empires','timeline','mints','explore','timemachine']],
- ['analyse','Analyser','chart',['stats','report','insights','badges','tools']],
+ ['explore','Explorer','globe',['atlas','histoire','learn']],
+ ['analyse','Analyser','chart',['stats','explore','report','insights','timemachine','badges','tools']],
  ['manage','Gérer','slots',['storage','labels','expos','journal','audit','trash']]];
+/* pages fondues dans d’autres (Chronologie et Atlas historique dans Atlas et Histoire, ateliers dans Atlas) : accessibles par lien, plus dans le menu */
+const NAV_HIDE=['timeline','empires','mints'];
 const navGroupOf=k=>(NAV_GROUPS.find(g=>g[3].includes(k))||NAV_GROUPS[NAV_GROUPS.length-1])[0];
 function groupedNav(){
- const al=NAV.filter(navAllowed).filter(n=>!PRIMARY.includes(n[0])&&n[0]!=='settings');
+ const al=NAV.filter(navAllowed).filter(n=>!PRIMARY.includes(n[0])&&n[0]!=='settings'&&!NAV_HIDE.includes(n[0]));
  return NAV_GROUPS.map(g=>[g,al.filter(n=>navGroupOf(n[0])===g[0]).sort((x,y)=>{const i=g[3].indexOf(x[0]),j=g[3].indexOf(y[0]);return (i<0?99:i)-(j<0?99:j)})]).filter(([,l])=>l.length);
 }
 const navBtn=n=>`<button class="${view===n[0]?'on':''}" data-act="nav" data-v="${n[0]}" title="${n[1]}">${ic(n[2],17)}<span>${n[1]}</span></button>`;

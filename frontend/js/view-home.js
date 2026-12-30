@@ -106,7 +106,7 @@ function render(){
  <div class="page ${rail?'':'norail'}"><main class="main">${fn()}${foot}</main>${rail}</div>
  <nav class="bottomnav glass" aria-label="Navigation mobile">${bnHTML}</nav>${v?'':`<button class="fab" data-act="add" data-status="${view==='wishlist'?'wish':'owned'}" aria-label="Ajouter">${ic('plus',26)}</button>`}`;
  if(isListView())renderResults();
- if(view==='atlas')afterAtlas();
+ if(view==='atlas'&&!EXT.after.atlas)afterAtlas();
  if(view==='timeline')renderTL();
  if(view==='tools'){calcCal();filterGloss()}
  if(view==='home')afterHome();
