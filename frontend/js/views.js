@@ -140,29 +140,35 @@ function filterGloss(){
  $$('.letters .chip').forEach(c=>c.classList.toggle('on',c.dataset.v===L));
  const n=$$('.gterm:not([hidden])').length,c=$('#glcount');if(c)c.textContent=pl(n,'terme','termes');
 }
+const TOOL_CATS=[['','Tout','grid'],['dater','Dater','calendar'],['peser','Peser et estimer','scale'],['identifier','Identifier','search'],['gloss','Glossaire','book']];
 function viewTools(){
  const note=[['G / VG','Très usé, pliures, petites déchirures possibles'],['F','Circulé, plis multiples, papier encore souple'],['VF','Circulé, quelques plis, papier propre'],['XF','Deux ou trois plis légers, belle fraîcheur'],['AU','Un seul pli léger ou trace de comptage'],['UNC','Neuf, sans pli, papier craquant']];
- const letters=uniq(GLOSS.map(g=>norm(g[0])[0].toUpperCase())).sort();
- return `<header class="head"><h1>Outils et glossaire</h1></header><div class="stack">
- <section class="panel glass" id="calTools"><h2>Convertisseur de calendriers</h2><p class="muted" style="margin-bottom:12px">Convertit le millésime gravé ou imprimé en année grégorienne, à reporter dans le champ « Année ».</p>
- <div class="cols4">
-  <div class="tool"><h3>Ères japonaises</h3><div class="calc"><div><label>Ère</label><select id="jp_e">${ERAS_JP.map(e=>`<option value="${e[0]}" ${e[0]==='showa'?'selected':''}>${e[1]} ${e[2]} (${e[3]})</option>`).join('')}</select></div><div><label>Année de l’ère</label><input id="jp_y" placeholder="32, 三十二, 元"></div></div><div class="res" id="jp_r">—</div><div class="formula">${tex('G = A_0 + n - 1')}</div></div>
-  <div class="tool"><h3>Hégire</h3><div class="calc"><div><label>Calendrier</label><select id="hj_m"><option value="lunar">Lunaire (AH)</option><option value="solar">Solaire (SH : Iran, Afghanistan)</option></select></div><div><label>Année</label><input id="hj_y" type="number" placeholder="1400"></div></div><div class="res" id="hj_r">—</div><div class="formula">${tex('G \\approx H - \\frac{H}{33} + 622')} · SH : ${tex('G = S + 621')}</div></div>
-  <div class="tool"><h3>Ère bouddhiste</h3><div class="calc"><div><label>Année (BE)</label><input id="bu_y" type="number" placeholder="2500"></div></div><div class="res" id="bu_r">—</div><div class="formula">${tex('G = B - 543')}<br><span class="small">Thaïlande, Laos. Certains pays (Sri Lanka, Birmanie) comptent un an d’écart.</span></div></div>
-  <div class="tool"><h3>Calendrier républicain</h3><div class="calc"><div><label>An (I à XIV)</label><input id="rp_y" placeholder="VIII ou 8"></div></div><div class="res" id="rp_r">—</div><div class="formula"><span class="small">L’an I débute le 22 septembre 1792 : chaque an républicain chevauche deux années grégoriennes.</span></div></div>
- </div></section>
- <section class="panel glass" id="metalCalc"><h2>Valeur métal d’une pièce</h2><p class="muted" style="margin-bottom:10px">Saisissez le poids, le titre et le cours actuel du métal.</p>
-  <div class="calc"><div><label>Poids (g)</label><input type="number" step="any" id="mc_w"></div><div><label>Titre (‰)</label><input type="number" step="any" id="mc_f" value="900"></div><div><label>Cours (par once troy)</label><input type="number" step="any" id="mc_p"></div></div>
-  <div class="res" id="mc_r">—</div>
-  <div class="formula">${tex('m_{\\text{fin}} = m \\times \\frac{t}{1000} \\qquad V = \\frac{m_{\\text{fin}}}{31{,}1035} \\times P',true)}</div></section>
- <section class="panel glass" id="romanCalc"><h2>Chiffres romains</h2><p class="muted" style="margin-bottom:10px">Conversion dans les deux sens : tapez MDCCCXX ou 1820.</p><div class="calc"><div><input id="rm_i" placeholder="MDCCCXX ou 1820"></div></div><div class="res" id="rm_r">—</div></section>
- ${EXT.tools.map(f=>f()).join('')}
- <div class="cols"><section class="panel glass"><h2>Grades des pièces</h2><div style="overflow-x:auto"><table class="ref"><tr><th>Grade</th><th>Nom</th><th>Équivalence et description</th></tr>${GRADES.map(k=>`<tr><td><b>${esc(k)}</b></td><td>${esc(GRADE_INFO[k][0])}</td><td>${esc(GRADE_INFO[k][1])}</td></tr>`).join('')}</table></div><p class="muted small" style="margin-top:8px">Équivalences approximatives : l’appréciation varie selon les écoles.</p></section>
- <section class="panel glass"><h2>Grades des billets</h2><table class="ref">${note.map(r=>`<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table></section></div>
- <section class="panel glass"><div class="mhead" style="margin-bottom:6px"><h2>Glossaire</h2><span class="muted small" id="glcount"></span></div>
-  <label class="search" style="max-width:none">${ic('search')}<input id="gl_q" placeholder="Rechercher un terme ou une définition" value="${esc(ui.gloss.q)}"></label>
+ const letters=uniq(GLOSS.map(g=>norm(g[0])[0].toUpperCase())).sort(),cat=ui.toolCat||'';
+ const T=(c,icon,title,desc,body,o={})=>`<section class="panel glass tool2 ${o.wide?'wide':''}" data-cat="${c}" ${o.id?`id="${o.id}"`:''}><header class="t2h"><span class="t2i">${ic(icon,18)}</span><div><h3>${title}</h3><p>${desc}</p></div></header>${body}</section>`;
+ const ext=EXT.tools.map(f=>f()).map(h=>{const id=(h.match(/id="([^"]+)"/)||[])[1],c=id==='wtTool'?'peser':'identifier',wide=id==='hmTool';return h.replace(/<section class="panel glass"/,`<section class="panel glass tool2 ${wide?'wide':''}" data-cat="${c}"`)}).join('');
+ return `<header class="head"><div><h1>Outils et glossaire</h1><p class="sub">Dater un millésime, estimer le métal, identifier un état ou un poinçon, retrouver un terme.</p></div></header>
+ <div class="tbar panel glass"><label class="search">${ic('search')}<input id="tool_q" placeholder="Quel outil ? (hégire, once, grade, poinçon…)" aria-label="Chercher un outil"></label><div class="tcats">${TOOL_CATS.map(([k,l,i])=>`<button class="${cat===k?'on':''}" data-act="toolCat" data-v="${k}">${ic(i,14)}<span>${l}</span></button>`).join('')}</div></div>
+ <div class="tgrid" data-cat="${cat}" id="calTools">
+ ${T('dater','calendar','Ères japonaises','Millésime d’une pièce japonaise : ère et année, en chiffres ou en kanji.',`<div class="calc"><div><label>Ère</label><select id="jp_e">${ERAS_JP.map(e=>`<option value="${e[0]}" ${e[0]==='showa'?'selected':''}>${e[1]} ${e[2]} (${e[3]})</option>`).join('')}</select></div><div><label>Année de l’ère</label><input id="jp_y" placeholder="32, 三十二, 元"></div></div><div class="res" id="jp_r">—</div><div class="formula">${tex('G = A_0 + n - 1')}</div>`)}
+ ${T('dater','moon','Hégire','Années du calendrier musulman, lunaire ou solaire (Iran, Afghanistan).',`<div class="calc"><div><label>Calendrier</label><select id="hj_m"><option value="lunar">Lunaire (AH)</option><option value="solar">Solaire (SH)</option></select></div><div><label>Année</label><input id="hj_y" type="number" placeholder="1400"></div></div><div class="res" id="hj_r">—</div><div class="formula">${tex('G \\approx H - \\frac{H}{33} + 622')} · SH : ${tex('G = S + 621')}</div>`)}
+ ${T('dater','sun','Ère bouddhiste','Thaïlande, Laos ; certains pays comptent un an d’écart.',`<div class="calc"><div><label>Année (BE)</label><input id="bu_y" type="number" placeholder="2500"></div></div><div class="res" id="bu_r">—</div><div class="formula">${tex('G = B - 543')}</div>`)}
+ ${T('dater','flag','Calendrier républicain','An I à XIV : chaque an chevauche deux années grégoriennes.',`<div class="calc"><div><label>An</label><input id="rp_y" placeholder="VIII ou 8"></div></div><div class="res" id="rp_r">—</div>`)}
+ ${T('dater','hash','Chiffres romains','Dans les deux sens : MDCCCXX ou 1820.',`<div class="calc"><div><input id="rm_i" placeholder="MDCCCXX ou 1820" aria-label="Chiffre romain ou nombre"></div></div><div class="res" id="rm_r">—</div>`,{id:'romanCalc'})}
+ ${T('dater','book','Légendes et dates gravées','Latin, grec, arabe, sapèques, exergues romains, « An 12 », « Meiji 10 »…',`<p class="small" style="margin-bottom:10px">Le décodeur complet est dans Histoire : il lit une légende entière et convertit toutes sortes de dates.</p><button class="btn sm primary" data-act="toolDec">${ic('search',14)} Ouvrir le décodeur</button>`)}
+ ${T('peser','coin','Valeur métal d’une pièce','Poids, titre et cours : le métal fin et sa valeur.',`<div class="calc"><div><label>Poids (g)</label><input type="number" step="any" id="mc_w"></div><div><label>Titre (‰)</label><input type="number" step="any" id="mc_f" value="900"></div><div><label>Cours / once troy</label><input type="number" step="any" id="mc_p"></div></div><div class="res" id="mc_r">—</div><div class="formula">${tex('V = \\frac{m \\times t / 1000}{31{,}1035} \\times P',true)}</div>`,{id:'metalCalc'})}
+ ${T('peser','chart','Portefeuille métaux','Le poids fin total de la collection et sa valeur au cours du jour.',`<button class="btn sm" data-act="nav" data-v="stats">${ic('chart',14)} Voir dans les statistiques</button>`)}
+ ${ext}
+ ${T('identifier','shield','Grades des pièces','De l’usure complète à la fleur de coin.',`<div class="gradel">${GRADES.map((k,i)=>`<div class="grd" style="--p:${(i/(GRADES.length-1)*100).toFixed(0)}%"><b>${esc(k)}</b><span>${esc(GRADE_INFO[k][0])}</span><small>${esc(GRADE_INFO[k][1])}</small></div>`).join('')}</div><p class="muted small" style="margin-top:8px">Équivalences approximatives : l’appréciation varie selon les écoles.</p>`)}
+ ${T('identifier','note','Grades des billets','Plis, fraîcheur du papier, traces de comptage.',`<div class="gradel">${note.map((r,i)=>`<div class="grd" style="--p:${(i/(note.length-1)*100).toFixed(0)}%"><b>${r[0]}</b><small>${r[1]}</small></div>`).join('')}</div>`)}
+ ${T('gloss','book','Glossaire','Les mots de la numismatique, de « Atelier » à « Virole ».',`<div class="glbar"><label class="search" style="max-width:none">${ic('search')}<input id="gl_q" placeholder="Rechercher un terme ou une définition" value="${esc(ui.gloss.q)}"></label><span class="muted small" id="glcount"></span></div>
   <div class="letters"><button class="chip" data-act="glLetter" data-v="">Tout</button>${letters.map(l=>`<button class="chip" data-act="glLetter" data-v="${l}">${l}</button>`).join('')}</div>
-  <dl class="gloss">${GLOSS.map(([a,b])=>`<div class="gterm" data-t="${esc(a)}"><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></section></div>`;
+  <dl class="gloss">${GLOSS.map(([a,b])=>`<div class="gterm" data-t="${esc(a)}"><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`,{wide:true})}
+ </div><div class="empty glass" id="toolNone" hidden><b>Aucun outil ne correspond</b><p>Essayez « date », « poids », « argent », « grade »…</p></div>`;
+}
+function toolFilter(){
+ const q=norm(($('#tool_q')||{}).value||''),c=ui.toolCat||'';let n=0;
+ $$('.tool2').forEach(s=>{const ok=(!c||s.dataset.cat===c)&&(!q||norm(s.textContent).includes(q));s.hidden=!ok;if(ok)n++});
+ const e=$('#toolNone');if(e)e.hidden=!!n;
 }
 
 /* ---------- vue Réglages ---------- */

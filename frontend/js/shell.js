@@ -83,24 +83,42 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>state
 const PRIMARY=['home','collection'];
 /* groupes du menu haut : un module inconnu (ajouté plus tard) tombe dans le dernier groupe */
 const NAV_GROUPS=[
- ['build','Constituer','layers',['entry','wishlist','favorites','catalogs','series','notes','quick','doubles']],
+ ['build','Constituer','layers',['entry','quick','wishlist','favorites','catalogs','series','notes','doubles']],
  ['explore','Explorer','globe',['atlas','histoire','learn']],
- ['analyse','Analyser','chart',['stats','explore','report','insights','timemachine','badges','tools']],
+ ['analyse','Analyser','chart',['stats','report','timemachine','explore','insights','badges','tools']],
  ['manage','Gérer','slots',['storage','labels','expos','journal','audit','trash']]];
 /* pages fondues dans d’autres (Chronologie et Atlas historique dans Atlas et Histoire, ateliers dans Atlas) : accessibles par lien, plus dans le menu */
 const NAV_HIDE=['timeline','empires','mints'];
 const navGroupOf=k=>(NAV_GROUPS.find(g=>g[3].includes(k))||NAV_GROUPS[NAV_GROUPS.length-1])[0];
+/* pages sœurs réunies sous une seule entrée de menu, avec des onglets en haut de page : [libellé, icône, description, pages] */
+const HUBS=[
+ ['Saisie et import','plus','Saisie en lot, import CSV ou Excel, photos, et recherche éclair en bourse.',['entry','quick']],
+ ['Wishlist et favoris','star','Pièces à acquérir, avec priorité et prix cible, et vos pièces préférées.',['wishlist','favorites']],
+ ['Catalogues et séries','book','Collections numériques, coffrets, séries à cases ou ouvertes et leur progression.',['catalogs','series']],
+ ['Statistiques','chart','Carte, époques, dynasties, valeur et métaux ; rapport mensuel et retour dans le temps.',['stats','report','timemachine']],
+ ['Visualisations','graph','Réseau de relations, sunburst, treemap, table de travail, comparaison d’exemplaires.',['explore','insights']],
+ ['Rangement et étiquettes','layers','Emplacements, contenants, étiquettes d’alvéole et QR codes.',['storage','labels']],
+ ['Contrôle et corbeille','shield','Audit des fiches, intégrité de la base et fiches supprimées.',['audit','trash']]];
+const hubOf=k=>HUBS.find(h=>h[3].includes(k));
+const hubPages=h=>h[3].map(k=>NAV.find(n=>n[0]===k)).filter(n=>n&&navAllowed(n));
 function groupedNav(){
  const al=NAV.filter(navAllowed).filter(n=>!PRIMARY.includes(n[0])&&n[0]!=='settings'&&!NAV_HIDE.includes(n[0]));
- return NAV_GROUPS.map(g=>[g,al.filter(n=>navGroupOf(n[0])===g[0]).sort((x,y)=>{const i=g[3].indexOf(x[0]),j=g[3].indexOf(y[0]);return (i<0?99:i)-(j<0?99:j)})]).filter(([,l])=>l.length);
+ const col=al.flatMap(n=>{const h=hubOf(n[0]);if(!h)return[n];const ps=hubPages(h);if(ps[0]!==n)return[];return ps.length>1?[[n[0],h[0],h[1],n[3],n[4],ps.map(x=>x[0]),h[2]]]:[n]});
+ return NAV_GROUPS.map(g=>[g,col.filter(n=>navGroupOf(n[0])===g[0]).sort((x,y)=>{const i=g[3].indexOf(x[0]),j=g[3].indexOf(y[0]);return (i<0?99:i)-(j<0?99:j)})]).filter(([,l])=>l.length);
+}
+const navIs=(n,cur)=>n[0]===cur||!!(n[5]&&n[5].includes(cur));
+/* onglets d'une page réunie, affichés au-dessus de son contenu */
+function hubBar(){
+ const cur=view.split(':')[0],h=hubOf(cur);if(!h)return'';const ps=hubPages(h);if(ps.length<2)return'';
+ return `<nav class="hubbar" aria-label="${esc(h[0])}"><span class="hubt">${ic(h[1],15)}${esc(h[0])}</span>${ps.map(n=>`<button class="${n[0]===cur?'on':''}" data-act="nav" data-v="${n[0]}">${ic(n[2],14)}<span>${esc(n[1])}</span></button>`).join('')}</nav>`;
 }
 const navBtn=n=>`<button class="${view===n[0]?'on':''}" data-act="nav" data-v="${n[0]}" title="${n[1]}">${ic(n[2],17)}<span>${n[1]}</span></button>`;
 function moreWrap(){
  const cur=view.split(':')[0];
  return groupedNav().map(([g,l])=>{
-  const on=l.some(n=>n[0]===cur)||(g[0]==='build'&&(view.startsWith('folder:')||view.startsWith('cat:'))),open=ui.menu===g[0];
+  const on=l.some(n=>navIs(n,cur))||(g[0]==='build'&&(view.startsWith('folder:')||view.startsWith('cat:'))),open=ui.menu===g[0];
   const folders=(g[0]==='build'&&!vit()&&state.folders.length)?`<div class="menuh">Dossiers intelligents</div>${state.folders.map(f=>`<button class="mi ${view==='folder:'+f.id?'on':''}" data-act="nav" data-v="folder:${f.id}">${ic('folder',16)}<span><b>${esc(f.name)}</b></span></button>`).join('')}`:'';
-  return `<div class="menuwrap"><button class="${on?'on':''}" data-act="menu" data-g="${g[0]}" aria-haspopup="true" aria-expanded="${open}">${ic(g[2],17)}<span>${g[1]}</span>${ic('chev',11)}</button>${open?`<div class="menu glass">${l.map(n=>{const d=(MODULE_INFO[n[3]||n[0]]||[])[1]||'';return `<button class="mi ${cur===n[0]?'on':''}" data-act="nav" data-v="${n[0]}">${ic(n[2],18)}<span><b>${n[1]}</b>${d?`<small>${esc(d)}</small>`:''}</span></button>`}).join('')}${folders}</div>`:''}</div>`;
+  return `<div class="menuwrap"><button class="${on?'on':''}" data-act="menu" data-g="${g[0]}" aria-haspopup="true" aria-expanded="${open}">${ic(g[2],17)}<span>${g[1]}</span>${ic('chev',11)}</button>${open?`<div class="menu glass">${l.map(n=>{const d=n[6]||(MODULE_INFO[n[3]||n[0]]||[])[1]||'';return `<button class="mi ${navIs(n,cur)?'on':''}" data-act="nav" data-v="${n[0]}">${ic(n[2],18)}<span><b>${n[1]}</b>${d?`<small>${esc(d)}</small>`:''}</span></button>`}).join('')}${folders}</div>`:''}</div>`;
  }).join('');
 }
 const CAT_COLORS=['#2f8a78','#3b6fd4','#8a4fbf','#c0453a','#b7791f','#d4568f','#5b6670','#2a9bb5'];

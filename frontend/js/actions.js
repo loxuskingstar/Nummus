@@ -86,6 +86,8 @@ const ACT={
  numistaPick:async t=>{try{const ty=await Integrations.numista.getType(t.dataset.id);closeModal2();await applyNumista(ty)}catch(e){toast('Numista indisponible ('+e.message+')')}},
  /* outils */
  glLetter:t=>{ui.gloss.letter=ui.gloss.letter===t.dataset.v?'':t.dataset.v;filterGloss()},
+ toolCat:t=>{ui.toolCat=t.dataset.v;$$('.tcats button').forEach(b=>b.classList.toggle('on',b.dataset.v===ui.toolCat));toolFilter()},
+ toolDec:()=>{HS.tab='decodeur';go('histoire')},
  pricesFetch:async()=>{try{const p=await Integrations.prices.fetch();Object.assign(state.settings.prices,p);savePrefs();render();toast('Cours actualisés')}catch(e){toast('Cours indisponibles')}},
  /* rangement */
  stPick:t=>{STP.t=t.dataset.t||null;const inp=STP.t?$('#'+STP.t):$('#itemForm [name=storage]');const cur=normPath(inp&&inp.value);STP.p=cur?cur.split(' > '):[];drawStorePicker()},
@@ -235,8 +237,9 @@ document.addEventListener('input',e=>{
  else if(t.name==='storage'&&t.closest('#itemForm')){const h=$('#pathHint');if(h)h.innerHTML=pathHint(t.value)}
  else if((t.name==='paidAmount'||t.name==='paidRate')&&t.closest('#itemForm'))convertPaid();
  else if(t.name==='certified'&&t.closest('#itemForm')){const h=$('#certHint');if(h)h.innerHTML=certHint(t.value)}
- else if(t.closest('#calTools'))calcCal();
+ else if(t.closest('#calTools')&&/^(jp|hj|bu|rp)_/.test(t.id))calcCal();
  else if(t.id==='gl_q'){ui.gloss.q=t.value;filterGloss()}
+ else if(t.id==='tool_q')toolFilter();
  else if(t.closest('#metalCalc')){const w=+$('#mc_w').value,f=+$('#mc_f').value,p=+$('#mc_p').value;const pure=w*f/1000;$('#mc_r').textContent=(w&&f)?`${pure.toLocaleString('fr-FR',{maximumFractionDigits:3})} g de métal fin`+(p?` — ${fmtMoney(pure/31.1035*p)}`:''):'—'}
  else if(t.id==='rm_i'){const v=t.value.trim();let r='—';if(/^\d+$/.test(v)){const n=+v;r=n>0&&n<4000?toRoman(n):'Hors limites (1 à 3999)'}else if(v){const n=fromRoman(v);r=isNaN(n)?'Chiffre romain invalide':String(n)}$('#rm_r').textContent=r}
 });

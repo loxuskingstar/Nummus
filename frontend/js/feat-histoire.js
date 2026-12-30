@@ -313,7 +313,7 @@ function viewHistoire(){
  return `${xHead('Histoire','D’où viennent vos pièces et billets, qui les a émis, ce qui se passait alors.')}${xTabs(HS.tab,HS_TABS,'hsTab')}
  ${L.length||HS.tab==='decodeur'?T[HS.tab](L):'<div class="empty glass"><b>Rien à raconter pour l’instant</b><p>Ajoutez une pièce ou un billet avec son année et son pays : son contexte apparaîtra ici.</p></div>'}`;
 }
-function afterHistoire(){if(HS.tab==='epoques')friseDraw()}
+function afterHistoire(){if(HS.tab==='epoques')friseDraw();else if(HS.tab==='dyn'&&XQ.dyn.view==='tree')kinDraw()}
 const saveOn=async(id,ch)=>{const it=state.items.find(i=>i.id===id);return !!it&&await putItems([{...it,...ch(it),updated:Date.now()}])};
 Object.assign(ACT,{
  hsTab:t=>{HS.tab=t.dataset.v;HS.tour=null;render()},hsTour:t=>{HS.tour=t.dataset.v||null;render();scrollTo(0,0)},hsDecEra:t=>{HS.decEra=t.dataset.v;render()},

@@ -6,7 +6,7 @@
 const PALT={q:'',i:0,list:[]};
 function palCommands(){
  const c=[],al=NAV.filter(navAllowed);
- groupedNav().forEach(([g,l])=>l.forEach(n=>c.push({t:n[1],s:g[1],ic:n[2],run:()=>go(n[0])})));
+ groupedNav().forEach(([g,l])=>l.forEach(n=>(n[5]||[n[0]]).forEach(k=>{const m=NAV.find(x=>x[0]===k)||n;c.push({t:m[1],s:g[1],ic:m[2],run:()=>go(k)})})));
  al.filter(n=>PRIMARY.includes(n[0])||n[0]==='settings').forEach(n=>c.push({t:n[1],s:'Aller à',ic:n[2],run:()=>go(n[0])}));
  c.push({t:'Scanner une étiquette',s:'Action',ic:'qr',run:()=>openScan(),k:'qr code camera appareil photo'});
  if(!vit()){
@@ -64,4 +64,4 @@ document.addEventListener('click',e=>{
 ACT.palette=()=>palOpen();
 ACT.simpleToggle=()=>{state.settings.simple=!state.settings.simple;if(state.settings.simple&&SIMPLE_HIDE.includes(view.split(':')[0]))view='home';savePrefs();render();toast(state.settings.simple?'Interface simple : modules avancés masqués':'Interface avancée : tous les modules actifs')};
 EXT.settings.push(()=>`<section class="panel glass"><h2>Interface</h2><label class="chk"><input type="checkbox" data-act="simpleToggle" ${state.settings.simple?'checked':''}> Interface simple</label>
- <p class="muted small" style="margin-top:6px">Masque les modules avancés (Explorer, Pistes, Remonter le temps, Ateliers, Étiquettes, Expositions, Journal, Audit, Rapport, Trophées, Séries, Recherche éclair, Doublons). Rien n’est supprimé : désactivez ce réglage pour tout retrouver. Raccourci : <kbd>Ctrl</kbd>+<kbd>K</kbd> ouvre la recherche et les commandes.</p></section>`);
+ <p class="muted small" style="margin-top:6px">Masque les modules avancés (Explorer, Pistes, Remonter le temps, Ateliers, Étiquettes, Expositions, Journal, Audit, Rapport, Succès, Séries, Recherche éclair, Doublons). Rien n’est supprimé : désactivez ce réglage pour tout retrouver. Raccourci : <kbd>Ctrl</kbd>+<kbd>K</kbd> ouvre la recherche et les commandes.</p></section>`);

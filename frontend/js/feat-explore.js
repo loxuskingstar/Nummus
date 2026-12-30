@@ -189,7 +189,10 @@ function dynData(L){
   d.rs=rs.sort((x,y)=>(x.a??1e9)-(y.a??1e9));d.own=rs.filter(R=>R.items.length).length;d.c=d.a!=null?eraOfY(d.a).c:'#7d8288';d.id='dyn-'+d.k.replace(/[^a-z0-9]+/g,'-');return d})
   .filter(d=>!q||norm(d.name+' '+d.rs.map(r=>r.n).join(' ')).includes(q)).sort((a,b)=>(a.a??1e9)-(b.a??1e9));
 }
+const dynSeg=()=>`<div class="seg">${[['frise','Frise des règnes'],['tree','Arbre généalogique']].map(([k,l])=>`<button class="${(XQ.dyn.view||'frise')===k?'on':''}" data-act="dynView" data-v="${k}">${l}</button>`).join('')}</div>`;
+const dynSearch=()=>`<label class="search">${ic('search')}<input data-ch="xpDynQ" value="${esc(XQ.dyn.q)}" placeholder="Dynastie ou souverain" aria-label="Chercher une dynastie ou un souverain"></label>`;
 function hsDyn(L){
+ if(XQ.dyn.view==='tree')return `<div class="panel glass xdynbar">${dynSeg()}${dynSearch()}<button class="btn sm ${XQ.dyn.all?'primary':''}" data-act="kinAll">${ic('tree',14)} Toutes les familles</button></div>${hsKin(L)}`;
  const ds=dynData(L),rest=L.filter(i=>!i.dynasty&&!xRuler(i)).length,dd=ds.filter(d=>d.a!=null);
  const lanes=[];dd.forEach(d=>{const a=xPos(d.a),b=Math.max(xPos(d.b),a+.014);let i=lanes.findIndex(e=>e<a-.004);if(i<0){lanes.push(0);i=lanes.length-1}lanes[i]=b;d.lane=i;d.pa=a;d.pb=b});
  const ov=dd.length?`<section class="panel glass xdynov"><h3>${ic('clock',15)} Toutes vos dynasties</h3><div class="xdovt" style="height:${lanes.length*28+8}px">${XP_ERAS.map((e,i)=>`<span class="xdove" style="left:${i*20}%;--c:${e.c}"></span>`).join('')}${dd.map(d=>`<button class="xdovb" data-act="xpDynGo" data-id="${d.id}" style="left:${d.pa*100}%;width:${(d.pb-d.pa)*100}%;top:${d.lane*28+4}px;--c:${d.c}" title="${esc(d.name)} · ${esc(xSpan(d.a,d.b))}"><span>${esc(d.name)}</span></button>`).join('')}</div><div class="xdova">${XP_ERAS.map(e=>`<span style="--c:${e.c}">${esc(e.n)}</span>`).join('')}</div></section>`:'';
@@ -201,7 +204,7 @@ function hsDyn(L){
    <div class="xsucc">${d.rs.map(R=>`<button class="xsr ${R.items.length?'own':''} ${sel===R?'on':''}" data-act="xpRuler" data-d="${esc(d.k)}" data-r="${esc(R.n)}">${R.items.length?ic('check',11):'<i></i>'}${esc(R.n)}${R.a!=null?` <small>${esc(fmtYear(R.a))}</small>`:''}</button>`).join('')}</div>
    ${sel?rulerCard(d,sel):''}</section>`};
  const g=hsGroups(L),sec=(t,l)=>l.length?`<section class="nbgroup"><h2>${t}</h2><div class="nbwho">${l.map(personCard).join('')}</div></section>`:'';
- return `<div class="panel glass xdynbar"><label class="search">${ic('search')}<input data-ch="xpDynQ" value="${esc(XQ.dyn.q)}" placeholder="Dynastie ou souverain" aria-label="Chercher une dynastie ou un souverain"></label><span class="muted small">Barres pleines : règnes représentés dans la collection. En pointillés : souverains du répertoire qui vous manquent.${rest?' '+pl(rest,'fiche n’a','fiches n’ont')+' ni dynastie ni souverain reconnu.':''}</span></div>
+ return `<div class="panel glass xdynbar">${dynSeg()}${dynSearch()}<span class="muted small">Barres pleines : règnes représentés dans la collection. En pointillés : souverains du répertoire qui vous manquent.${rest?' '+pl(rest,'fiche n’a','fiches n’ont')+' ni dynastie ni souverain reconnu.':''}</span></div>
  ${ds.length?ov+ds.map(lane).join(''):`<div class="empty glass"><b>Aucune dynastie à afficher</b><p>Renseignez « Souverain » ou « Dynastie » dans vos fiches (Louis XV, Capétiens…) : la frise se construit seule, avec les souverains qui vous manquent.</p></div>`}
  ${sec('Personnages des billets',g.P)}${sec('Graveurs',g.E.sort((a,b)=>b.its.length-a.its.length))}`;
 }
@@ -214,6 +217,82 @@ function rulerCard(d,R){
  ${ev.length?`<h5>Pendant ce règne</h5><ul class="xevlist">${ev.map(xEvRow).join('')}</ul>`:''}
  ${w?`<p class="small" style="margin-top:8px">${wikiA(w,'Biographie sur Wikipédia')}</p>`:''}</div>`;
 }
+/* ---------- arbres généalogiques (données : data-genealogie.js) ---------- */
+let KIN=null;
+function kinGraph(){
+ if(KIN)return KIN;
+ const P=new Map(),R=new Map(H_RULERS.map(r=>[r.n,r]));
+ const node=s=>{const[n,d]=s.split('~');let o=P.get(n);if(!o){o={n,r:R.get(n)||null,kids:[],par:null,pt:'f',sec:[],sp:[]};P.set(n,o)}
+  if(d!==undefined){const[a,b]=d.split('/');o.a=a===''||a==='?'?null:+a;o.b=b==='?'?null:b===''?'':+b}return o};
+ H_KIN.forEach(({c,p,t})=>{if(t==='s'){node(p).sp.push(c.split('~')[0]);if(c.includes('~'))node(c);return}const C=node(c),Pa=node(p);if(t==='p')C.sec.push(Pa);else if(!C.par){C.par=Pa;C.pt=t;Pa.kids.push(C)}});
+ const all=[...P.values()].filter(o=>o.par||o.kids.length||o.sec.length||[...P.values()].some(x=>x.sec.includes(o))),adj=new Map(all.map(o=>[o,new Set()])),comp=new Map();let k=0;
+ all.forEach(o=>{if(o.par&&adj.has(o.par)){adj.get(o).add(o.par);adj.get(o.par).add(o)}o.sec.forEach(s=>{if(adj.has(s)){adj.get(o).add(s);adj.get(s).add(o)}})});
+ all.forEach(o=>{if(comp.has(o))return;const q=[o];comp.set(o,k);while(q.length)adj.get(q.pop()).forEach(y=>{if(!comp.has(y)){comp.set(y,k);q.push(y)}});k++});
+ const C=[...Array(k)].map((_,i)=>{const ns=all.filter(o=>comp.get(o)===i),rs=ns.filter(o=>o.r);
+  return{k:i,ns,roots:ns.filter(o=>!o.par),ds:[...new Set(rs.map(o=>o.r.d))],a:Math.min(...ns.map(o=>o.r?o.r.a:o.a??1e9)),b:Math.max(...ns.map(o=>o.r?Math.min(o.r.b,XP_YEAR):(o.b||o.a||-1e9))),n:rs.length}}).filter(c=>c.n>=2).sort((x,y)=>x.a-y.a);
+ return KIN={P,C};
+}
+const kinMine=()=>{const m=new Map();xOwned().forEach(i=>{const r=xRuler(i);if(r)(m.get(r.n)||m.set(r.n,[]).get(r.n)).push(i)});return m};
+function hsKin(L){
+ const{C}=kinGraph(),mine=kinMine(),own=new Set(dynData(L).map(d=>d.k)),q=norm(XQ.dyn.q);
+ const vis=C.filter(c=>(XQ.dyn.all||c.ds.some(d=>own.has(norm(d))))&&(!q||norm(c.ds.join(' ')+' '+c.ns.map(o=>o.n).join(' ')).includes(q)));
+ const sel=XQ.dyn.tsel&&kinGraph().P.get(XQ.dyn.tsel);
+ return `<div class="xkinleg"><span><i class="kl own"></i>Règne représenté</span><span><i class="kl miss"></i>Souverain qui vous manque</span><span><i class="kl per"></i>Autre membre de la famille</span><span><i class="kll f"></i>Filiation</span><span><i class="kll a"></i>Adoption</span><span><i class="kll p"></i>Second parent</span><span class="muted small">Glisser pour déplacer, molette ou pincement pour zoomer.</span></div>
+ ${vis.length?vis.map(c=>{const got=c.ns.filter(o=>o.r&&mine.has(o.n)).length,s=sel&&c.ns.includes(sel)?sel:null;
+  return `<section class="panel glass xkin" style="--c:${eraOfY(c.a).c}"><header><div><h3>${esc(c.ds.join(' · '))}</h3><span class="muted small">${esc(xSpan(c.a,c.b))} · ${pl(c.n,'souverain','souverains')} dans l’arbre · ${got} représenté${got>1?'s':''}</span></div><button class="mkedit" data-act="kinFit" data-k="${c.k}">${ic('target',12)} Recentrer</button></header>
+  <div class="xkinbox" id="kin-${c.k}" data-k="${c.k}"></div>${s?kinCard(s,mine):''}</section>`}).join('')
+ :`<div class="empty glass"><b>Aucun arbre pour ces dynasties</b><p>Les généalogies couvrent les grandes maisons d’Europe, de Rome, de Chine, du Japon et ottomanes. ${XQ.dyn.all?'':'Affichez toutes les familles pour les parcourir.'}</p></div>`}
+ <p class="muted small" style="margin-top:8px">Arbres simplifiés : ils suivent la ligne de succession et omettent la plupart des frères, sœurs et alliances. Les longues lignées sans souverain du répertoire sont resserrées en un seul maillon.</p>`;
+}
+function kinCard(o,mine){
+ const r=o.r;if(!r)return'';const its=mine.get(o.n)||[],d={k:norm(r.d),name:r.d},R={n:o.n,ref:r,items:its,a:r.a,b:Math.min(r.b,XP_YEAR)};
+ return rulerCard(d,R).replace(/data-act="xpRuler"[^>]*aria-label="Fermer"/,'data-act="kinPick" data-n="" aria-label="Fermer"');
+}
+function kinDraw(){
+ const{C}=kinGraph(),mine=kinMine();
+ $$('.xkinbox').forEach(box=>{
+  const c=C.find(x=>x.k===+box.dataset.k);if(!c||!window.d3)return;
+  const hn=o=>{const run=[o];while(!run[run.length-1].r&&run[run.length-1].kids.length===1&&!run[run.length-1].kids[0].r&&run[run.length-1].kids[0].kids.length===1)run.push(run[run.length-1].kids[0]);
+   if(run.length>=3){const last=run[run.length-1];return{o:last,chain:run,children:last.kids.map(hn)}}return{o,children:o.kids.map(hn)}};
+  const root=d3.hierarchy({root:1,children:c.roots.map(hn)}),DX=158,DY=86;
+  d3.tree().nodeSize([DX,DY]).separation((a,b)=>a.parent===b.parent?1:1.2)(root);
+  const ns=root.descendants().filter(d=>!d.data.root),pos=new Map();ns.forEach(d=>{(d.data.chain||[d.data.o]).forEach(o=>pos.set(o,d))});
+  const x0=Math.min(...ns.map(d=>d.x))-DX/2,x1=Math.max(...ns.map(d=>d.x))+DX/2,y0=Math.min(...ns.map(d=>d.y))-30,y1=Math.max(...ns.map(d=>d.y))+60;
+  const W=box.clientWidth||900,H=box.clientHeight||520;box.innerHTML='';
+  const svg=d3.select(box).append('svg').attr('width','100%').attr('height','100%').attr('viewBox',`0 0 ${W} ${H}`).style('touch-action','none'),g=svg.append('g');
+  const zoom=d3.zoom().scaleExtent([.25,2.2]).on('zoom',e=>g.attr('transform',e.transform));svg.call(zoom);
+  const link=d3.linkVertical().x(d=>d.x).y(d=>d.y);
+  g.append('g').selectAll('path').data(root.links().filter(l=>!l.source.data.root)).join('path').attr('class',l=>'kln '+(l.target.data.o.pt==='a'&&!l.target.data.chain?'a':'f')).attr('d',l=>link({source:{x:l.source.x,y:l.source.y+18},target:{x:l.target.x,y:l.target.y-18}}));
+  const sec=[];c.ns.forEach(o=>o.sec.forEach(p=>{const a=pos.get(p),b=pos.get(o);if(a&&b&&a!==b)sec.push([a,b])}));
+  g.append('g').selectAll('path').data(sec).join('path').attr('class','kln p').attr('d',([a,b])=>`M${a.x},${a.y}C${a.x},${(a.y+b.y)/2} ${b.x},${(a.y+b.y)/2} ${b.x},${b.y-16}`);
+  const N=g.append('g').selectAll('g').data(ns).join('g').attr('transform',d=>`translate(${d.x},${d.y})`).attr('class',d=>{const o=d.data.o;return 'kn '+(d.data.chain?'chain':o.r?(mine.has(o.n)?'own':'miss'):'per')+(XQ.dyn.tsel===o.n?' sel':'')});
+  N.each(function(d){const el=d3.select(this),o=d.data.o,its=mine.get(o.n)||[],col=o.r?eraOfY(o.r.a).c:'var(--muted)';
+   if(d.data.chain){el.append('rect').attr('x',-20).attr('y',-9).attr('width',40).attr('height',18).attr('rx',9);el.append('text').attr('class','knc').attr('dy','.35em').attr('text-anchor','middle').text('⋯');
+    el.append('text').attr('class','kns').attr('y',24).attr('text-anchor','middle').text(`${d.data.chain.length} générations`);el.append('title').text(d.data.chain.map(x=>x.n+(x.a!=null?` (${fmtYear(x.a)}–${x.b===''?'':fmtYear(x.b)})`:'')).join('\n'));return}
+   const r=o.r?(its.length?17:13):6;
+   el.append('circle').attr('r',r).style('--c',col);
+   if(its.length&&thumbSrc(its[0]))el.append('image').attr('href',thumbSrc(its[0])).attr('x',-r+2).attr('y',-r+2).attr('width',2*r-4).attr('height',2*r-4).attr('clip-path',`circle(${r-2}px at ${r-2}px ${r-2}px)`).attr('preserveAspectRatio','xMidYMid slice');
+   if(its.length>1)el.append('g').attr('transform',`translate(${r-3},${-r+3})`).call(b=>{b.append('circle').attr('r',8).attr('class','knb');b.append('text').attr('class','knbt').attr('dy','.35em').attr('text-anchor','middle').text(its.length)});
+   const words=o.n.length>20?[o.n.slice(0,o.n.lastIndexOf(' ',20)>6?o.n.lastIndexOf(' ',20):20),o.n.slice(o.n.lastIndexOf(' ',20)>6?o.n.lastIndexOf(' ',20)+1:20)]:[o.n];
+   const t=el.append('text').attr('class','knn').attr('text-anchor','middle').attr('y',r+14);words.forEach((w,i)=>t.append('tspan').attr('x',0).attr('dy',i?13:0).text(w));
+   const sub=o.r?`r. ${fmtYear(o.r.a)}–${o.r.b>=9999?'':fmtYear(Math.min(o.r.b,XP_YEAR))}`:o.a!=null?`${fmtYear(o.a)}–${o.b===''?'':o.b!=null?fmtYear(o.b):'?'}`:'';
+   if(sub)el.append('text').attr('class','kns').attr('text-anchor','middle').attr('y',r+14+words.length*13).text(sub);
+   if(o.sp.length)el.append('text').attr('class','knsp').attr('text-anchor','middle').attr('y',r+27+words.length*13).text('⚭ '+o.sp.join(', ').slice(0,28));
+   el.append('title').text(`${o.n}${o.r?` · ${o.r.d}`:''}${its.length?` · ${pl(its.length,'pièce','pièces')}`:''}`);
+  });
+  N.filter(d=>!!d.data.o.r&&!d.data.chain).style('cursor','pointer').on('click',(e,d)=>ACT.kinPick({dataset:{n:d.data.o.n}}));
+  const fit=()=>{const bw=x1-x0,bh=y1-y0;let k=Math.min(1.1,W/bw,H/bh);let tx=W/2-k*(x0+x1)/2,ty=(H-k*bh)/2-k*y0;
+   if(k<.62){k=.8;const f=ns.find(d=>XQ.dyn.tsel===d.data.o.n)||ns.find(d=>mine.has(d.data.o.n))||ns[0];tx=W/2-k*f.x;ty=H/3-k*f.y}
+   svg.call(zoom.transform,d3.zoomIdentity.translate(tx,ty).scale(k))};
+  fit();box._fit=fit;
+ });
+}
+Object.assign(ACT,{
+ kinPick:t=>{const n=t.dataset.n;XQ.dyn.tsel=n&&XQ.dyn.tsel!==n?n:null;const y=scrollY;render();scrollTo(0,y)},
+ kinFit:t=>{const b=document.getElementById('kin-'+t.dataset.k);if(b&&b._fit)b._fit()},
+ dynView:t=>{XQ.dyn.view=t.dataset.v;render()},
+ kinAll:t=>{XQ.dyn.all=!XQ.dyn.all;render()},
+});
 CH.xpDynQ=t=>{XQ.dyn.q=t.value;render();const i=$('[data-ch=xpDynQ]');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}};
 Object.assign(ACT,{
  xpRuler:t=>{const s=XQ.dyn.sel,d=t.dataset.d,r=t.dataset.r;XQ.dyn.sel=s&&s.d===d&&s.r===r?null:{d,r};const y=scrollY;render();scrollTo(0,y)},
@@ -273,7 +352,7 @@ function viewQuiz(){
 Object.assign(ACT,{
  xpQuizStart:()=>{quizNew();render()},
  xpQuizAns:t=>{const Q=XQ.quiz;if(!Q||Q.ans!=null)return;Q.ans=+t.dataset.i;if(Q.qs[Q.i].o[Q.ans]===Q.qs[Q.i].ok){Q.ok++;Q.streak++;Q.best=Math.max(Q.best,Q.streak)}else Q.streak=0;render()},
- xpQuizNext:()=>{const Q=XQ.quiz;if(!Q)return;Q.i++;Q.ans=null;if(Q.i>=Q.qs.length&&Q.ok>(state.settings.quizBest||0)){state.settings.quizBest=Q.ok;savePrefs()}render();scrollTo(0,0)},
+ xpQuizNext:()=>{const Q=XQ.quiz;if(!Q)return;Q.i++;Q.ans=null;if(Q.i>=Q.qs.length){state.settings.quizPlayed=(+state.settings.quizPlayed||0)+1;if(Q.ok>(state.settings.quizBest||0))state.settings.quizBest=Q.ok;savePrefs();badgeSync()}render();scrollTo(0,0)},
 });
 /* clavier : A B C D ou 1 2 3 4 pour répondre, Entrée pour continuer */
 document.addEventListener('keydown',e=>{

@@ -103,12 +103,12 @@ function render(){
  const views={home:viewHome,collection:viewList,wishlist:viewList,catalogs:viewCatalogs,atlas:viewAtlas,timeline:viewTimeline,stats:viewStats,doubles:viewDoubles,storage:viewStorage,tools:viewTools,settings:viewSettings,favorites:viewList,...EXT.views};
  const fn=(view.startsWith('folder:')||view.startsWith('cat:'))?viewList:(views[view]||EXT.views[view.split(':')[0]]||viewList);
  $('#app').innerHTML=`<header class="topbar glass"><div class="brand"><i></i><span>Nummus</span></div><nav class="pillnav" aria-label="Navigation">${prim.map(navBtn).join('')}<div class="navgroups">${moreWrap()}</div></nav><div class="topact">${act}</div></header>
- <div class="page ${rail?'':'norail'}"><main class="main">${fn()}${foot}</main>${rail}</div>
+ <div class="page ${rail?'':'norail'}"><main class="main">${hubBar()}${fn()}${foot}</main>${rail}</div>
  <nav class="bottomnav glass" aria-label="Navigation mobile">${bnHTML}</nav>${v?'':`<button class="fab" data-act="add" data-status="${view==='wishlist'?'wish':'owned'}" aria-label="Ajouter">${ic('plus',26)}</button>`}`;
  if(isListView())renderResults();
  if(view==='atlas'&&!EXT.after.atlas)afterAtlas();
  if(view==='timeline')renderTL();
- if(view==='tools'){calcCal();filterGloss()}
+ if(view==='tools'){calcCal();filterGloss();toolFilter()}
  if(view==='home')afterHome();
  {const a=EXT.after[view]||(view.includes(':')&&EXT.after[view.split(':')[0]]);if(a)a()}
  if(view==='settings'&&EXT.after.settings)EXT.after.settings();

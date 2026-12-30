@@ -109,12 +109,12 @@ Le menu *Explorer* tient en trois pages :
 - **Histoire** :
   - *Époques* : une frise de la collection sur cinq grandes époques, avec pour chacune un texte qui la raconte, ses repères monétaires et politiques et vos pièces ;
   - *Dynasties* : une frise de toutes vos dynasties, puis pour chacune la succession des règnes. Les règnes représentés sont pleins, ceux qui vous manquent en pointillés. Un clic sur un souverain donne son règne, vos pièces, les événements de son temps et sa notice ;
+  - *Arbre généalogique* (bouton dans Dynasties) : les filiations connues des grandes maisons, des Julio-Claudiens aux Windsor, en passant par les Capétiens, les Habsbourg, les Romanov, les Ming ou les Ottomans. Les souverains représentés dans la collection sont pleins, avec la vignette de votre pièce. Les adoptions sont en tirets et les longues lignées sans souverain sont resserrées en un maillon. Les arbres se déplacent et se zooment ;
   - *Familles et unions*, *Récits* et *Décodeur*.
 - **Apprendre** :
   - un quiz de dix questions tirées de vos pièces (pays, siècle, souverain) et des repères de l’app (familles de monnaies, unions, trésors, grandes dates). Chaque réponse est expliquée. Au clavier, A à D pour répondre et Entrée pour continuer ;
   - les parcours guidés et un « Le saviez-vous ? » qui change chaque jour.
 
-Le réseau de relations entre pièces, le sunburst (par géographie, époque ou métal) et la table de travail sont dans *Analyser > Visualisations*.
 
 ### L’histoire derrière les pièces
 
@@ -169,9 +169,24 @@ Les rapprochements automatiques sont toujours signalés comme tels. Wikipédia n
 
 ### Analyser et partager
 
-- **Statistiques**, valeur de la collection, valeur du métal fin, et trophées de collectionneur.
-- **Remonter le temps** : la collection à une date donnée, et les acquisitions et cessions entre deux dates.
+Les pages proches sont regroupées dans le menu : une barre d’onglets en haut de page permet de passer de l’une à l’autre (*Saisie et import*, *Wishlist et favoris*, *Catalogues et séries*, *Statistiques*, *Visualisations*, *Rangement et étiquettes*, *Contrôle et corbeille*).
+
+- **Statistiques** :
+  - en tête, les chiffres clés : exemplaires, pays, continents, siècles, dynasties, souverains, ateliers, valeur ;
+  - une carte du monde de la collection, la couverture de chaque continent, les siècles colorés par époque, l’avancement par dynastie, les records (plus ancienne, plus lourde…), les unions monétaires et les familles de monnaies ;
+  - puis la valeur, le métal fin et la complétude des fiches. Les cartes se réordonnent ou se masquent avec *Personnaliser*.
+- **Rapport mensuel** et **Remonter le temps** (la collection à une date donnée, les entrées et sorties entre deux dates), dans le même groupe.
+- **Visualisations** :
+  - un *Réseau* qui relie les pièces par graveur, atelier, souverain, trésor ou série ;
+  - un *Sunburst* et une *Treemap* par géographie, époque ou métal. On clique un bloc pour y entrer et on remonte par le fil d’Ariane ;
+  - la *Table de travail*.
 - **Pistes et diversité** : comparer jusqu’à quatre exemplaires avec un zoom synchronisé, et repérer des poids ou diamètres qui s’écartent.
+- **Succès** :
+  - des paliers qui suivent votre propre collection : pays et continents, époques et dynasties, métaux, connaissance (ateliers, états), documentation des fiches, rangement, quiz et parcours ;
+  - chaque critère est une carte avec sa progression, ses médailles (facile, intermédiaire, difficile, légendaire) et le prochain palier. En tête, les succès presque obtenus et les derniers obtenus.
+- **Outils et glossaire** :
+  - une recherche et des catégories (*Dater*, *Peser et estimer*, *Identifier*, *Glossaire*) ;
+  - on y trouve les ères japonaises, l’Hégire, l’ère bouddhiste, le calendrier républicain, les chiffres romains dans les deux sens, la valeur métal, les poids anciens, les poinçons, les symboles, l’échelle des grades des pièces et des billets, et le glossaire.
 - **Audit** : fiches incomplètes, valeurs incohérentes, intégrité de la base.
 - **Rapport mensuel** et dossier d’assurance en un clic.
 - **Expositions** :

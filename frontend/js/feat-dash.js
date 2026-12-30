@@ -29,8 +29,8 @@ const BADGE_CATS=['Volume','Géographie','Temps','Métaux','Ateliers et variét�
 const BADGE_TIERS=['Facile','Intermédiaire','Difficile','Légendaire'];
 const BADGES=[];
 /* B : un trophée. ladder : plusieurs paliers d'un même critère, la difficulté croît avec le rang. */
-const B=(cat,id,name,icon,desc,goal,val,o={})=>BADGES.push({cat,id,name,icon,desc,goal,val,tier:o.t||1,unit:o.unit,meta:o.meta});
-function ladder(cat,icon,rows,descFn,val,o={}){rows.forEach(([id,name,goal],k)=>B(cat,id,name,icon,descFn(goal),goal,val,{...o,t:Math.min(4,1+Math.floor(k*4/rows.length))}))}
+const B=(cat,id,name,icon,desc,goal,val,o={})=>BADGES.push({cat,id,name,icon,desc,goal,val,tier:o.t||1,unit:o.unit,meta:o.meta,grp:o.g});
+function ladder(cat,icon,rows,descFn,val,o={}){rows.forEach(([id,name,goal],k)=>B(cat,id,name,icon,descFn(goal),goal,val,{...o,g:rows.length>1?rows[0][0]:undefined,t:Math.min(4,1+Math.floor(k*4/rows.length))}))}
 const fmtN=n=>new Intl.NumberFormat('fr-FR').format(n);
 const TOTAL_C=COUNTRIES.length,contTotal=k=>COUNTRIES.filter(c=>CONT[c.id]===k).length;
 const metalBase=i=>norm(i.metal).replace(/\(.*?\)/g,'').replace(/[\d‰%.,]+/g,'').trim();
@@ -84,8 +84,8 @@ ladder('Ateliers et variétés','shield',[['fdc10','Éclat d’origine',10],['fd
 ladder('Ateliers et variétés','shield',[['gr3','Échelle de Sheldon',3],['gr6','Du B au FDC',6],['gr10','Toutes les nuances',10]],g=>`${g} états de conservation différents`,c=>new Set(c.L.map(i=>norm(i.grade)).filter(Boolean)).size);
 ladder('Ateliers et variétés','shield',[['ce1','Sous scellé',1],['ce10','Bocal bien rempli',10],['ce50','Grand certifié',50]],g=>`${g} entrées avec une certification (NGC, PCGS…)`,c=>c.L.filter(i=>i.certified).length);
 ladder('Ateliers et variétés','search',[['va10','Œil de lynx',10],['va50','Chasseur de variantes',50],['va150','Spécialiste des variétés',150]],g=>`${g} entrées avec une variété précisée`,c=>c.L.filter(i=>i.variety).length);
-ladder('Ateliers et variétés','tree',[['dy3','Généalogiste',3],['dy10','Arbre généalogique',10],['dy25','Almanach de Gotha',25]],g=>`${g} dynasties différentes`,c=>new Set(c.L.map(i=>norm(i.dynasty)).filter(Boolean)).size);
-ladder('Ateliers et variétés','tree',[['ru10','Cour royale',10],['ru50','Panthéon',50],['ru100','Tous les souverains',100]],g=>`${g} souverains différents`,c=>new Set(c.L.map(i=>norm(i.ruler)).filter(Boolean)).size);
+ladder('Ateliers et variétés','tree',[['dy3','Généalogiste',3],['dy10','Arbre généalogique',10],['dy25','Almanach de Gotha',25]],g=>`${g} dynasties différentes`,c=>c.dyn().length);
+ladder('Ateliers et variétés','tree',[['ru10','Cour royale',10],['ru50','Panthéon',50],['ru100','Tous les souverains',100]],g=>`${g} souverains différents`,c=>new Set(c.L.map(i=>{const r=rulerOf(i);return r?r.n:norm(i.ruler)}).filter(Boolean)).size);
 ladder('Ateliers et variétés','pen',[['en3','Œil de graveur',3],['en10','Atelier de gravure',10]],g=>`${g} graveurs différents identifiés`,c=>new Set(c.L.map(i=>norm(i.engraver)).filter(Boolean)).size);
 ladder('Ateliers et variétés','star',[['ho1','Découverte',1],['ho5','Chercheur de trésors',5]],g=>`${g} trésors d’origine renseignés`,c=>new Set(c.L.map(i=>norm(i.hoard)).filter(Boolean)).size);
 
@@ -110,49 +110,84 @@ ladder('Séries et rangement','slots',[['ct1','Premier classeur',1],['ct3','Rayo
 ladder('Séries et rangement','slots',[['rg50','Bien rangé',50],['rg250','Archiviste du rangement',250]],g=>`${g} entrées avec un emplacement`,c=>{const pm=placedMap();return c.L.filter(i=>normPath(i.storage)||(pm.get(i.id)||[]).length).length});
 B('Séries et rangement','range','Tout est rangé','slots','Au moins 20 entrées, toutes avec un emplacement',1,c=>{const pm=placedMap();return c.L.length>=20&&c.L.every(i=>normPath(i.storage)||(pm.get(i.id)||[]).length)?1:0},{t:3});
 ladder('Séries et rangement','image',[['ex1','Vernissage',1],['ex5','Cycle d’expositions',5],['ex15','Commissaire',15]],g=>`${g} expositions créées`,c=>state.expos.length);
-ladder('Séries et rangement','trophy',[['tr10','Chasseur de trophées',10],['tr30','Tableau de chasse',30],['tr60','Grand chelem',60]],g=>`${g} autres trophées obtenus`,c=>c.done,{meta:1});
+ladder('Séries et rangement','trophy',[['tr10','Chasseur de succès',10],['tr30','Tableau de chasse',30],['tr60','Grand chelem',60]],g=>`${g} autres succès obtenus`,c=>c.done,{meta:1});
+
+/* Histoire et apprendre : succès qui suivent l'usage d'Explorer (époques, dynasties, familles, quiz, récits, parcours) */
+ladder('Histoire','clock',[['ep3','Trois époques',3],['ep5','Toutes les époques',5]],g=>g===5?'Des pièces des cinq grandes époques, de l’Antiquité au XXᵉ siècle':`Des pièces de ${g} grandes époques`,c=>new Set(c.L.filter(hasYear).map(i=>eraOf(i).k)).size);
+ladder('Histoire','tree',[['dc1','Dynastie complète',1],['dc3','Trois dynasties complètes',3]],g=>g===1?'Tous les souverains du répertoire d’une dynastie (trois au moins) représentés':`${g} dynasties complètes`,c=>c.dyn().filter(d=>d.rs.length>=3&&d.own===d.rs.length).length);
+ladder('Histoire','layers',[['fa3','Généalogie des noms',3],['fa8','Étymologiste',8]],g=>`Des monnaies de ${g} familles différentes (denier, thaler, livre…)`,c=>new Set(c.L.map(i=>{const f=familyOf(i);return f&&f.f.k}).filter(Boolean)).size);
+B('Histoire','un1','Union monétaire au complet','link','Une pièce de chaque pays membre d’une union monétaire',1,c=>H_UNIONS.filter(u=>u.m.every(m=>c.countries.has(m[0]))).length,{t:3});
+ladder('Apprendre','target',[['qp1','Première partie',1],['qp10','Habitué du quiz',10],['qp50','Pilier du quiz',50]],g=>g===1?'Terminer une partie du quiz':`Terminer ${g} parties du quiz`,()=>+state.settings.quizPlayed||0);
+ladder('Apprendre','star',[['qz7','Bon élève',7],['qz10','Sans faute',10]],g=>g===10?'Dix bonnes réponses sur dix au quiz':`Au moins ${g} bonnes réponses sur 10 au quiz`,()=>+state.settings.quizBest||0);
+ladder('Apprendre','book',[['st1','Conteur',1],['st10','Chroniqueur de la collection',10],['st25','Mémorialiste',25]],g=>g===1?'Écrire le récit d’une pièce':`Écrire le récit de ${g} pièces`,c=>c.L.filter(i=>String(i.story||'').trim()).length);
+ladder('Apprendre','book',[['to1','Premier parcours',1],['to3','Guide confirmé',3]],g=>g===1?'Une pièce pour chaque étape d’un parcours guidé':`Toutes les étapes de ${g} parcours guidés`,c=>typeof H_TOURS==='undefined'?0:H_TOURS.filter(t=>tourRun(t,c.L).every(s=>s.its.length)).length);
+
+/* rangement des anciennes catégories dans les nouvelles */
+const BADGE_MOVE={dy3:'Histoire',dy10:'Histoire',dy25:'Histoire',ru10:'Histoire',ru50:'Histoire',ru100:'Histoire',ho1:'Histoire',ho5:'Histoire'};
+const BADGE_CMAP={'Volume':'Collection','Temps':'Histoire','Métaux':'Matières','Ateliers et variétés':'Connaisseur','Séries et rangement':'Organisation'};
+BADGES.forEach(b=>{b.cat=BADGE_MOVE[b.id]||BADGE_CMAP[b.cat]||b.cat});
+const BADGE_CATS2=[['Collection','layers','Le volume de la collection'],['Géographie','globe','Pays, continents, pièces et billets du monde'],['Histoire','clock','Époques, siècles, dynasties, souverains, trésors'],['Matières','coin','Or, argent et métaux'],['Connaisseur','search','Ateliers, états, variétés, graveurs'],['Documentation','image','Photos, fiches, références, documents'],['Organisation','slots','Séries, rangement, expositions'],['Apprendre','target','Quiz, récits et parcours']];
+const MEDAL=['#b08d57','#a9b4be','#d4af37','#7fd1d8'];
+function badgeTracks(){
+ const l=badgeState(),m=new Map();l.forEach(b=>{const k=b.grp||b.id;(m.get(k)||m.set(k,[]).get(k)).push(b)});
+ return[...m.values()].map(rs=>{rs.sort((a,b)=>a.goal-b.goal);const got=rs.filter(b=>b.done),next=rs.find(b=>!b.done),top=got[got.length-1];
+  return{id:rs[0].grp||rs[0].id,cat:rs[0].cat,icon:rs[0].icon,rs,got,next,top,v:(next||top).v,unit:rs[0].unit,pct:next?next.pct:100,tier:top?top.tier:0,date:Math.max(0,...got.map(b=>b.date>1?b.date:0))}});
+}
+function viewBadges(){
+ const T=badgeTracks(),l=T.flatMap(t=>t.rs),n=l.filter(b=>b.done).length,f=ui.bdFilter||'all',cat=ui.bdCat||'';
+ const fmtv=(v,u)=>`${nf1(v)}${u||''}`;
+ const show=t=>(!cat||t.cat===cat)&&(f==='all'||(f==='done'?!t.next:f==='todo'?!!t.next:true));
+ const card=t=>{const b=t.next||t.top;return `<article class="bdc ${t.next?'':'max'} ${t.got.length?'some':''}" style="--m:${t.tier?MEDAL[t.tier-1]:'var(--border-strong)'}">
+  <div class="bdm">${ic(t.icon,20)}${t.got.length?`<b>${t.got.length}</b>`:''}</div>
+  <div class="bdb"><h3>${esc(t.top?t.top.name:t.next.name)}</h3><p>${t.next?esc(t.next.desc):esc(t.top.desc)}</p>
+  ${t.next?`<div class="bdp"><i style="width:${t.pct}%"></i></div><span class="bdv">${fmtv(t.v,t.unit)} / ${fmtv(t.next.goal,t.unit)}${t.top?` · prochain : <b>${esc(t.next.name)}</b>`:''}</span>`:`<span class="bdv done">${ic('check',12)} Tout est obtenu${t.date?` · ${esc(dateFR(t.date))}`:''}</span>`}
+  ${t.rs.length>1?`<div class="bdsteps">${t.rs.map(r=>`<i class="${r.done?'on':''}" style="--m:${MEDAL[r.tier-1]}" title="${esc(r.name)} : ${esc(r.desc)}"></i>`).join('')}</div>`:''}</div></article>`};
+ const near=T.filter(t=>t.next&&t.pct>0).sort((a,b)=>b.pct-a.pct).slice(0,3),last=l.filter(b=>b.done&&b.date>1).sort((a,b)=>b.date-a.date).slice(0,4);
+ const R=46,C=2*Math.PI*R,p=n/l.length;
+ return `<header class="head"><div><h1>Succès</h1><p class="sub">Ils mesurent l’avancement de votre propre collection, sans comparaison avec personne.</p></div></header>
+ <section class="panel glass bdhero"><div class="bdring"><svg viewBox="0 0 110 110"><circle cx="55" cy="55" r="${R}" class="tr"/><circle cx="55" cy="55" r="${R}" class="fg" stroke-dasharray="${(p*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 55 55)"/></svg><div><b>${n}</b><span>sur ${l.length}</span></div></div>
+ <div class="bdmed">${BADGE_TIERS.map((t,k)=>`<div style="--m:${MEDAL[k]}"><i>${ic('trophy',16)}</i><b>${l.filter(b=>b.tier===k+1&&b.done).length}<small>/${l.filter(b=>b.tier===k+1).length}</small></b><span>${t}</span></div>`).join('')}</div>
+ <div class="bdnear"><h4>Presque obtenus</h4>${near.map(t=>`<div><span>${esc(t.next.name)}</span><i class="bdp"><i style="width:${t.pct}%"></i></i><b>${Math.round(t.pct)} %</b></div>`).join('')||'<p class="muted small">Rien en cours.</p>'}
+ ${last.length?`<h4>Derniers obtenus</h4><div class="chips">${last.map(b=>`<span class="chip acc" title="${esc(b.desc)}">${ic('check',11)} ${esc(b.name)}</span>`).join('')}</div>`:''}</div></section>
+ <div class="bdbar"><div class="tcats">${[['','Toutes','grid'],...BADGE_CATS2.map(([k,i])=>[k,k,i])].map(([k,lb,i])=>`<button class="${cat===k?'on':''}" data-act="bdCat" data-v="${esc(k)}">${ic(i,14)}<span>${esc(lb)}</span></button>`).join('')}</div>
+ <div class="seg">${[['all','Tous'],['todo','En cours'],['done','Terminés']].map(([k,t])=>`<button data-act="bdFilter" data-v="${k}" class="${f===k?'on':''}">${t}</button>`).join('')}</div></div>
+ ${BADGE_CATS2.map(([c,i,d])=>{const ct=T.filter(t=>t.cat===c),sh=ct.filter(show);if(!sh.length)return'';const g=ct.flatMap(t=>t.rs);
+  return `<section class="bdsec"><header><span class="t2i">${ic(i,17)}</span><div><h2>${esc(c)}</h2><p>${esc(d)}</p></div><span class="bdcnt">${g.filter(b=>b.done).length} / ${g.length}</span></header><div class="bdgrid">${sh.sort((a,b)=>(!a.next)-(!b.next)||b.pct-a.pct).map(card).join('')}</div></section>`}).join('')}`;
+}
+ACT.bdFilter=t=>{ui.bdFilter=t.dataset.v;render()};
+ACT.bdCat=t=>{ui.bdCat=t.dataset.v;render()};
 
 function badgeCtx(){
  const L=owned(),W=pool().filter(i=>i.status==='wish');
  const countries=new Set(L.map(i=>i.country).filter(Boolean));
- return{L,W,countries,q:L.reduce((n,i)=>n+qtyOf(i),0),cc:new Set(L.filter(i=>i.type!=='note').map(i=>i.country).filter(Boolean)),nc:new Set(L.filter(i=>i.type==='note').map(i=>i.country).filter(Boolean)),mp:metalPortfolio(L),done:0};
+ let D=null;
+ return{L,W,countries,dyn:()=>D||(D=dynData(L)),q:L.reduce((n,i)=>n+qtyOf(i),0),cc:new Set(L.filter(i=>i.type!=='note').map(i=>i.country).filter(Boolean)),nc:new Set(L.filter(i=>i.type==='note').map(i=>i.country).filter(Boolean)),mp:metalPortfolio(L),done:0};
 }
+let BADGE_C=null;
+const badgeSig=()=>{let u=0;for(const i of state.items)u=(u+(+i.updated||0))%1e12;return[state.items.length,u,state.series.length,state.containers.length,state.expos.length,state.settings.quizBest,state.settings.quizPlayed,Object.keys(state.settings.badgeSeen||{}).length].join('|')};
 function badgeState(){
- const c=badgeCtx(),tier=b=>b.tier;
+ const sig=badgeSig();if(BADGE_C&&BADGE_C.sig===sig&&Date.now()-BADGE_C.t<4000)return BADGE_C.l;
+ const c=badgeCtx();
  const calc=b=>{let v=0;try{v=Math.max(0,+b.val(c)||0)}catch(e){console.error(b.id,e)}return{...b,v,pct:Math.min(100,v/b.goal*100),done:v>=b.goal,date:state.settings.badgeSeen[b.id]}};
  const base=BADGES.filter(b=>!b.meta).map(calc);c.done=base.filter(b=>b.done).length;
  const meta=BADGES.filter(b=>b.meta).map(calc);
- return BADGES.map(b=>base.find(x=>x.id===b.id)||meta.find(x=>x.id===b.id));
+ const l=BADGES.map(b=>base.find(x=>x.id===b.id)||meta.find(x=>x.id===b.id));BADGE_C={sig,l,t:Date.now()};return l;
 }
 /* enregistre la date d'obtention ; ne félicite pas pour les trophées déjà acquis à la première ouverture ni après un
    changement du catalogue de trophées (BADGE_VER) */
-const BADGE_VER=2;
+const BADGE_VER=3;
 function badgeSync(){
  if(vit())return;
  const seen=state.settings.badgeSeen,silent=!seen._init||seen._ver!==BADGE_VER;let ch=false;
- badgeState().forEach(b=>{if(b.done&&!seen[b.id]){seen[b.id]=Date.now();ch=true;if(!silent)toast(`Trophée obtenu : ${b.name}`)}});
+ badgeState().forEach(b=>{if(b.done&&!seen[b.id]){seen[b.id]=Date.now();ch=true;if(!silent)toast(`Succès obtenu : ${b.name}`)}});
  if(silent){seen._init=1;seen._ver=BADGE_VER;ch=true}
  if(ch)savePrefs();
 }
 EXT.after.home=badgeSync;
-addModule('badges','Trophées','trophy','Succès de collectionneur : pays représentés, métal fin, séries complétées…',{after:'stats',view:()=>viewBadges(),after_:badgeSync});
-function viewBadges(){
- const l=badgeState(),n=l.filter(b=>b.done).length,f=ui.bdFilter||'all';
- const fmtv=b=>`${nf1(b.v)}${b.unit||''} / ${nf1(b.goal)}${b.unit||''}`;
- const tierN=t=>`${l.filter(b=>b.tier===t&&b.done).length}/${l.filter(b=>b.tier===t).length}`;
- const show=b=>f==='all'||(f==='done'?b.done:!b.done);
- const card=b=>`<div class="mcard glass bdg t${b.tier} ${b.done?'got':''}"><h3>${ic(b.icon,18)} ${esc(b.name)} ${b.done?`<span class="chip acc">${ic('check',12)} obtenu</span>`:''}</h3>
-  <span class="meta">${esc(b.desc)}</span><div class="pbar"><i style="width:${b.pct}%"></i></div>
-  <span class="meta"><span class="tier t${b.tier}">${BADGE_TIERS[b.tier-1]}</span> ${b.done?`Obtenu le ${esc(b.date&&b.date>1?dateFR(b.date):'—')}`:esc(fmtv(b))}</span></div>`;
- return `<header class="head"><div><h1>Trophées</h1><p class="sub">${n} sur ${l.length} obtenus. Ces succès ne comparent rien aux autres : ils mesurent seulement l’avancement de votre propre collection.</p></div></header>
- <div class="actions" style="margin-bottom:14px"><div class="seg">${[['all','Tous'],['done','Obtenus'],['todo','À obtenir']].map(([k,t])=>`<button data-act="bdFilter" data-v="${k}" class="${f===k?'on':''}">${t}</button>`).join('')}</div>
- <span class="muted small">${BADGE_TIERS.map((t,k)=>`<span class="tier t${k+1}">${t}</span> ${tierN(k+1)}`).join(' · ')}</span></div>
- ${BADGE_CATS.map(cat=>{const cl=l.filter(b=>b.cat===cat),sh=cl.filter(show);if(!sh.length)return'';return `<section style="margin-bottom:22px"><h2 style="font-size:1.05rem;margin:0 0 10px">${esc(cat)} <span class="muted small">${cl.filter(b=>b.done).length}/${cl.length}</span></h2><div class="modgrid">${sh.map(card).join('')}</div></section>`}).join('')}`;
-}
-ACT.bdFilter=t=>{ui.bdFilter=t.dataset.v;render()};
+addModule('badges','Succès','trophy','Paliers de collectionneur : pays, époques, dynasties, métaux, documentation, quiz…',{after:'stats',view:()=>viewBadges(),after_:badgeSync});
 
 /* ---------- widgets ---------- */
-homeWidget({id:'trophies',title:'Trophées',icon:'trophy',link:()=>moreLink('badges','Tous'),when:()=>!vit(),body:()=>{
+homeWidget({id:'trophies',title:'Succès',icon:'trophy',link:()=>moreLink('badges','Tous'),when:()=>!vit(),body:()=>{
  const l=badgeState(),got=l.filter(b=>b.done),next=l.filter(b=>!b.done).sort((a,b)=>b.pct-a.pct).slice(0,2);
  return `<div class="kl muted small" style="margin-bottom:6px">${got.length} / ${l.length} obtenus</div><div class="pbar" style="margin-bottom:10px"><i style="width:${got.length/l.length*100}%"></i></div>
  ${next.map(b=>`<div class="mrow"><span>${esc(b.name)}</span><span class="muted">${esc(nf1(b.v))}${b.unit||''} / ${b.goal}</span><b>${Math.round(b.pct)} %</b></div>`).join('')||'<p class="muted small">Tous les trophées sont obtenus.</p>'}`}});

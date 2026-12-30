@@ -8,13 +8,13 @@
    ===================================================================== */
 addModule('explore','Visualisations','graph','Réseau de relations entre pièces, sunburst de la collection et table de travail pour trier en lots.',{after:'stats',view:()=>viewExplore(),after_:()=>afterExplore()});
 
-const XP_TABS=[['net','Réseau','graph'],['sun','Sunburst','circle'],['table','Table de travail','drag']];
-const XP={net:{types:{engraver:true,mint:true,ruler:true,hoard:true,over:true,series:false},pick:null},sun:{mode:'geo'},sel:new Set(),q:''};
+const XP_TABS=[['net','Réseau','graph'],['sun','Sunburst','circle'],['tm','Treemap','layers'],['table','Table de travail','drag']];
+const XP={net:{types:{engraver:true,mint:true,ruler:true,hoard:true,over:true,series:false},pick:null},sun:{mode:'geo'},tm:[],sel:new Set(),q:''};
 
 /* ---------- continents (codes pays ISO 3166 numériques) ---------- */
 const CONT={};
 [['Europe','008 020 040 112 056 070 100 191 196 203 208 233 246 250 276 300 348 352 372 380 428 438 440 442 807 470 498 492 499 528 578 616 620 642 643 688 703 705 724 752 756 804 826 336 674 XK'],
- ['Afrique','012 024 204 072 854 108 120 132 140 148 174 178 180 384 262 818 232 748 231 266 270 288 324 624 226 404 426 430 434 450 454 466 478 480 504 508 516 562 566 646 678 686 690 694 706 729 728 834 768 788 800 894 716 732'],
+ ['Afrique','012 024 204 072 854 108 120 132 140 148 174 178 180 384 262 818 232 748 231 266 270 288 324 624 226 404 426 430 434 450 454 466 478 480 504 508 516 562 566 646 678 686 690 694 706 729 728 834 768 788 800 894 716 732 710'],
  ['Asie','004 048 050 064 096 116 156 356 360 368 364 376 392 400 398 417 414 418 422 458 462 496 104 524 512 586 275 608 634 682 702 410 408 144 760 762 158 764 626 795 860 704 887 784 051 031 268 792'],
  ['Amériques','028 032 044 052 084 068 076 124 152 170 188 192 212 214 222 218 840 308 304 320 328 332 340 388 484 558 591 600 604 630 659 670 662 740 780 858 862 238'],
  ['Océanie','036 242 090 296 584 583 520 554 585 598 882 776 798 548 540']].forEach(([c,l])=>l.split(' ').forEach(id=>CONT[id]=c));
@@ -25,7 +25,7 @@ const xpOwned=()=>pool().filter(i=>i.status!=='wish');
 function viewExplore(){
  const t=XP_TABS.some(x=>x[0]===ui.xpTab)?ui.xpTab:'net';
  return `<header class="head xhead"><div><h1>Visualisations</h1><p class="sub">Ce qui relie vos pièces, la forme de la collection, et une table pour la trier.</p></div></header>
- ${xTabs(t,XP_TABS,'xpTab')}${t==='net'?viewNet():t==='sun'?viewSun():viewTable()}`;
+ ${xTabs(t,XP_TABS,'xpTab')}${t==='net'?viewNet():t==='sun'?viewSun():t==='tm'?viewTm():viewTable()}`;
 }
 ACT.xpTab=t=>{ui.xpTab=t.dataset.v;render()};
 
@@ -66,8 +66,8 @@ function netDraw(){
  const L=g.append('g').selectAll('line').data(links).join('line').attr('class','xnl').attr('stroke',d=>NET_T[d.t][1]);
  const N=g.append('g').selectAll('g').data(nodes).join('g').attr('class',d=>d.a?'xna':'xnc').style('cursor','pointer');
  N.filter(d=>d.a).append('circle').attr('r',d=>d.r).attr('fill',d=>NET_T[d.a.t][1]);
- N.filter(d=>d.a).append('text').attr('class','xnal').attr('x',d=>d.r+5).attr('dy','.35em').text(d=>d.a.label.length>24?d.a.label.slice(0,23)+'…':d.a.label);
- const C=N.filter(d=>d.it);C.append('circle').attr('r',d=>d.r).attr('class','xncb');
+ N.filter(d=>d.a).append('text').attr('class','xnal').style('font-size',d=>Math.min(16,10.5+d.a.items.length*.5)+'px').attr('x',d=>d.r+5).attr('dy','.35em').text(d=>d.a.label.length>24?d.a.label.slice(0,23)+'…':d.a.label);
+ const C=N.filter(d=>d.it);C.append('circle').attr('r',d=>d.r).attr('class','xncb').style('stroke',d=>(eraOf(d.it)||{}).c||null);
  C.filter(d=>!!thumbSrc(d.it)).append('image').attr('href',d=>thumbSrc(d.it)).attr('x',-10).attr('y',-10).attr('width',20).attr('height',20).attr('clip-path','circle(10px at 10px 10px)').attr('preserveAspectRatio','xMidYMid slice');
  N.append('title').text(d=>d.a?`${NET_T[d.a.t][0]} : ${d.a.label} · ${pl(d.a.items.length,'pièce','pièces')}`:`${d.it.denomination}${hasYear(d.it)?' · '+fmtYear(d.it.year):''}`);
  const pos=()=>{L.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);N.attr('transform',d=>`translate(${d.x},${d.y})`)};pos();
@@ -100,7 +100,32 @@ function viewSun(){
  return `<div class="panel glass xsunbar"><div class="seg">${Object.entries(SUN_MODES).map(([k,[l]])=>`<button class="${XP.sun.mode===k?'on':''}" data-act="sunMode" data-m="${k}">${l}</button>`).join('')}</div><span class="muted small">Du centre vers l’extérieur : ${SUN_MODES[XP.sun.mode][1]}, dénomination. Cliquez un secteur pour zoomer, le centre pour remonter.</span></div>
  <div class="xsunwrap"><div class="panel glass xsunbox"><nav class="xcrumb" id="sunCrumb"></nav><div id="sunBox"></div></div><aside class="panel glass xside" id="sunSide"></aside></div>`;
 }
-ACT.sunMode=t=>{XP.sun.mode=t.dataset.m;render()};
+ACT.sunMode=t=>{XP.sun.mode=t.dataset.m;XP.tm=[];render()};
+/* ---------- treemap : même arbre que le sunburst, surfaces proportionnelles, deux niveaux à la fois ---------- */
+function viewTm(){
+ return `<div class="panel glass xsunbar"><div class="seg">${Object.entries(SUN_MODES).map(([k,[l]])=>`<button class="${XP.sun.mode===k?'on':''}" data-act="sunMode" data-m="${k}">${l}</button>`).join('')}</div><span class="muted small">Chaque rectangle est proportionnel au nombre d’exemplaires. Cliquez un bloc pour y entrer, le fil d’Ariane pour remonter.</span></div>
+ <section class="panel glass xtmbox"><nav class="xcrumb" id="tmCrumb"></nav><div id="tmBox"></div></section>`;
+}
+ACT.tmGo=t=>{XP.tm=XP.tm.slice(0,+t.dataset.i);tmDraw()};
+function tmDraw(){
+ const box=$('#tmBox');if(!box||!window.d3)return;
+ const h=d3.hierarchy(sunTree()).sum(d=>d.value||0).sort((a,b)=>b.value-a.value);
+ let cur=h;for(const n of XP.tm){const c=(cur.children||[]).find(x=>x.data.name===n);if(!c){XP.tm=[];cur=h;break}cur=c}
+ const cr=$('#tmCrumb');if(cr)cr.innerHTML=[h,...cur.ancestors().reverse().slice(1)].map((a,i,arr)=>i<arr.length-1?`<button class="link" data-act="tmGo" data-i="${i}">${esc(a.data.name)}</button><span>›</span>`:`<b>${esc(a.data.name)}</b> <span class="muted small">${pl(a.value,'exemplaire','exemplaires')}</span>`).join('');
+ if(!cur.children){box.innerHTML='';return}
+ const W=box.clientWidth||900,H=Math.max(360,Math.min(620,Math.round(W*.58)));
+ const sub=d3.hierarchy(cur.data).sum(d=>d.value||0).sort((a,b)=>b.value-a.value);
+ d3.treemap().size([W,H]).paddingOuter(3).paddingTop(d=>d.depth===1?22:3).paddingInner(2).round(true).tile(d3.treemapSquarify.ratio(1.3))(sub);
+ const base=cur.depth?cur.ancestors().reverse()[1].data.name:null,col=d=>{const top=cur.depth?base:(d.ancestors().reverse()[1]||d).data.name;const c=d3.color(sunCol(top))||d3.color('#7d8288');return d.depth>1?c.brighter(.25+(d.depth-2)*.25).formatHex():c.formatHex()};
+ box.innerHTML='';const svg=d3.select(box).append('svg').attr('viewBox',`0 0 ${W} ${H}`).attr('width','100%').attr('class','xtm');
+ const g=svg.selectAll('g').data(sub.descendants().filter(d=>d.depth>0&&d.depth<=2)).join('g').attr('transform',d=>`translate(${d.x0},${d.y0})`);
+ g.append('rect').attr('width',d=>Math.max(0,d.x1-d.x0)).attr('height',d=>Math.max(0,d.y1-d.y0)).attr('rx',d=>d.depth===1?8:4).attr('class',d=>d.depth===1?'tmg':'tmc').attr('fill',col)
+  .style('cursor',d=>d.children||d.data.id?'pointer':null).on('click',(e,d)=>{e.stopPropagation();if(d.data.id&&!d.children){openDetail(d.data.id);return}const n=d.depth===1?d:d.parent;if(d.depth===2&&d.children){XP.tm=[...XP.tm,n.data.name,d.data.name]}else XP.tm=[...XP.tm,n.data.name];tmDraw()})
+  .append('title').text(d=>`${d.ancestors().reverse().slice(1).map(x=>x.data.name).join(' › ')}\n${pl(d.value,'exemplaire','exemplaires')}`);
+ g.filter(d=>d.depth===1&&d.x1-d.x0>50).append('text').attr('class','tmh').attr('x',8).attr('y',15).text(d=>{const w=(d.x1-d.x0-16)/6.6,t=`${d.data.name} · ${d.value}`;return t.length>w?t.slice(0,Math.max(3,w-1))+'…':t});
+ g.filter(d=>d.depth===2&&d.x1-d.x0>44&&d.y1-d.y0>24).append('text').attr('class','tml').attr('x',6).attr('y',15).text(d=>{const w=(d.x1-d.x0-10)/6;return d.data.name.length>w?d.data.name.slice(0,Math.max(2,w-1))+'…':d.data.name});
+ g.filter(d=>d.depth===2&&d.x1-d.x0>44&&d.y1-d.y0>40).append('text').attr('class','tmv').attr('x',6).attr('y',30).text(d=>d.value);
+}
 let SUN_CLK=null;
 ACT.sunGo=t=>{if(SUN_CLK)SUN_CLK(+t.dataset.i)};
 function sunDraw(){
@@ -186,4 +211,4 @@ document.addEventListener('dragover',e=>{if(e.target.closest&&e.target.closest('
 document.addEventListener('dragleave',e=>{const d=e.target.closest&&e.target.closest('[data-drop]');if(d)d.classList.remove('over')});
 document.addEventListener('drop',e=>{const d=e.target.closest&&e.target.closest('[data-drop]');if(!d)return;const raw=e.dataTransfer.getData('text/nummus-tiles');if(!raw)return;e.preventDefault();lotMove(JSON.parse(raw),d.dataset.drop)});
 
-function afterExplore(){const t=ui.xpTab||'net';if(t==='net')netDraw();else if(t==='sun')sunDraw()}
+function afterExplore(){const t=ui.xpTab||'net';if(t==='net')netDraw();else if(t==='sun')sunDraw();else if(t==='tm')tmDraw()}

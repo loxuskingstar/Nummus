@@ -66,11 +66,42 @@ const stDate=i=>{const d=i.acquired?new Date(i.acquired):new Date(i.created||0);
 const stMetalOf=i=>{const m=metalBase(i);return m?m[0].toUpperCase()+m.slice(1):''};
 
 /* ---------- widgets ---------- */
+/* ---------- widgets géographie et histoire (en tête par défaut) ---------- */
+stWidget({id:'worldmap',title:'La collection sur la carte',icon:'globe',span:8,body:S=>{
+ const st=new Map();S.L.forEach(i=>{if(i.country)st.set(i.country,(st.get(i.country)||0)+qtyOf(i))});
+ return `<div class="stmap" id="stMap"></div><div class="stmapf"><span><i class="sw0"></i>1</span><span><i class="sw1"></i>${Math.max(1,...st.values())} exemplaires</span><button class="lnk" data-act="nav" data-v="atlas">Ouvrir l’Atlas ${ic('chev',12)}</button></div>`}});
+stWidget({id:'contcov',title:'Tour du monde',icon:'globe',body:S=>{
+ const cs=new Set(S.L.map(i=>i.country).filter(Boolean));
+ return `<div class="stcont">${CONTS.map(c=>{const all=COUNTRIES.filter(x=>CONT[x.id]===c).length,h=[...cs].filter(x=>CONT[x]===c).length,p=all?h/all:0,R=26,L=2*Math.PI*R;
+  return `<div class="stcr" style="--c:${CONT_COL[c]}"><svg viewBox="0 0 64 64"><circle r="${R}" cx="32" cy="32" class="tr"/><circle r="${R}" cx="32" cy="32" class="fg" stroke-dasharray="${(p*L).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="36" text-anchor="middle">${Math.round(p*100)}%</text></svg><b>${c}</b><span>${h} / ${all} pays</span></div>`}).join('')}</div>
+ <p class="muted small" style="margin-top:8px">${pl(cs.size,'pays','pays')} sur ${COUNTRIES.length} : ${Math.round(cs.size/COUNTRIES.length*100)} % du monde actuel.</p>`}});
+stWidget({id:'eraband',title:'Vingt-sept siècles de monnaie',icon:'clock',span:12,body:S=>{
+ const d=S.L.filter(hasYear);if(!d.length)return'<p class="muted small">Renseignez l’année de vos pièces.</p>';
+ const by=XP_ERAS.map(e=>({e,n:d.filter(i=>eraOf(i)===e).reduce((s,i)=>s+qtyOf(i),0)})),tot=by.reduce((s,x)=>s+x.n,0)||1;
+ const cent=new Map();d.forEach(i=>{const y=+i.year,c=y>0?Math.ceil(y/100):-Math.ceil(-y/100||1);cent.set(c,(cent.get(c)||0)+qtyOf(i))});
+ const cmin=Math.min(...cent.keys(),19),cmax=Math.max(...cent.keys(),21),cols=[];for(let c=cmin;c<=cmax;c++)if(c!==0)cols.push([c,cent.get(c)||0]);const mx=Math.max(1,...cols.map(x=>x[1]));
+ return `<div class="steras">${by.map(({e,n})=>`<div class="ste" style="--c:${e.c};flex:${Math.max(.6,n/tot*10).toFixed(2)} 1 0"><b>${n}</b><span>${esc(e.n)}</span></div>`).join('')}</div>
+ <div class="stcent">${cols.map(([c,n])=>{const y=c>0?c*100-50:c*100+50,e=eraOfY(y);return `<div title="${esc(xCentury(y))} : ${n}" style="--c:${e.c}"><i style="height:${n?Math.max(6,n/mx*100):0}%"></i><span>${toRoman(Math.abs(c))}${c<0?'<sup>av</sup>':''}</span></div>`}).join('')}</div>
+ <p class="muted small">${pl(cols.filter(x=>x[1]).length,'siècle représenté','siècles représentés')} · de ${esc(fmtYear(Math.min(...d.map(i=>+i.year))))} à ${esc(fmtYear(Math.max(...d.map(i=>+i.year))))}</p>`}});
+stWidget({id:'dynasties',title:'Dynasties de la collection',icon:'tree',span:6,body:S=>{
+ const ds=dynData(S.L).sort((a,b)=>b.items.length-a.items.length).slice(0,8);
+ return ds.length?`<div class="stdyn">${ds.map(d=>`<button class="stdr" style="--c:${d.c}" data-act="stDyn"><span class="stdn"><b>${esc(d.name)}</b><small>${esc(xSpan(d.a,d.b))}</small></span><span class="stdp"><i style="width:${Math.round(d.own/d.rs.length*100)}%"></i></span><span class="stdv">${d.own}<small>/${d.rs.length}</small></span></button>`).join('')}</div><p class="muted small">Souverains représentés sur ceux du répertoire, par dynastie.</p>`:'<p class="muted small">Renseignez le souverain ou la dynastie de vos pièces.</p>'}});
+stWidget({id:'records',title:'Records',icon:'star',span:6,body:S=>{
+ const d=S.L.filter(hasYear).sort((a,b)=>+a.year-+b.year),w=S.L.filter(i=>+i.weight>0).sort((a,b)=>+b.weight-+a.weight),di=S.L.filter(i=>+i.diameter>0).sort((a,b)=>+b.diameter-+a.diameter);
+ const cc=stBucket(S.L,i=>i.country)[0],rec=(ic_,l,v,i)=>`<button class="strec" ${i?`data-act="open" data-id="${esc(i.id)}"`:''}><span class="stri">${ic(ic_,16)}</span><span><small>${l}</small><b>${esc(v)}</b>${i?`<em>${esc(i.denomination)}</em>`:''}</span></button>`;
+ return `<div class="strecs">${[d[0]&&rec('clock','La plus ancienne',fmtYear(d[0].year),d[0]),d.length>1&&rec('calendar','La plus récente',fmtYear(d[d.length-1].year),d[d.length-1]),d.length>1&&rec('repeat','Écart',pl(+d[d.length-1].year-+d[0].year,'an','ans')),w[0]&&rec('scale','La plus lourde',nfr(w[0].weight)+' g',w[0]),di[0]&&rec('circle','La plus grande',nfr(di[0].diameter)+' mm',di[0]),cc&&rec('globe','Pays favori',`${cname(cc[0])} · ${cc[1]}`)].filter(Boolean).join('')}</div>`}});
+stWidget({id:'unions',title:'Unions monétaires',icon:'link',span:6,body:S=>{
+ const cs=new Set(S.L.map(i=>i.country).filter(Boolean));
+ return `<div class="stun">${H_UNIONS.map(u=>{const m=u.m.map(x=>x[0]),h=m.filter(x=>cs.has(x)).length;return `<div class="stu ${h?'on':''}"><span class="stun-n" title="${esc(u.t)}">${esc(u.n)}</span><span class="stdots">${m.map(x=>`<i class="${cs.has(x)?'on':''}" title="${esc(cname(x))}"></i>`).join('')}</span><b>${h}/${m.length}</b></div>`}).join('')}</div><p class="muted small">Chaque point est un pays membre ; plein s’il figure dans la collection.</p>`}});
+stWidget({id:'families',title:'Familles de monnaies',icon:'layers',span:6,body:S=>{
+ const by=new Map();S.L.forEach(i=>{const f=familyOf(i);if(f){const o=by.get(f.f.k)||by.set(f.f.k,{f:f.f,n:0,br:new Set()}).get(f.f.k);o.n+=qtyOf(i);o.br.add(f.branch)}});
+ const l=[...by.values()].sort((a,b)=>b.n-a.n);
+ return l.length?`<div class="stfam">${l.slice(0,8).map(o=>`<div class="stf"><b>${esc(o.f.n)}</b><span class="muted small">${esc([...o.br].join(', '))}</span><em>${o.n}</em></div>`).join('')}</div><p class="muted small">${l.length} familles sur ${H_FAMILIES.length} : denier, thaler, livre… les noms qui ont voyagé.</p>`:'<p class="muted small">Aucune famille reconnue pour l’instant.</p>'}});
 stWidget({id:'portfolio',title:'Portefeuille métaux précieux',icon:'coin',span:12,body:S=>statsMetals(S.L,S.hv).replace(/^\s*<section[^>]*>\s*<h2>[^<]*<\/h2>/,'').replace(/<\/section>\s*$/,''),when:S=>!S.v||!S.hv});
 stWidget({id:'types',title:'Pièces et billets',icon:'coin',body:S=>donut(stBucket(S.L,i=>i.type==='note'?'Billets':'Pièces'))});
 stWidget({id:'countries',title:'Pays les mieux représentés',icon:'globe',body:S=>bars(stBucket(S.L,i=>cname(i.country)),10)});
-stWidget({id:'continents',title:'Continents',icon:'globe',body:S=>donut(stBucket(S.L,i=>contOf(i)))});
-stWidget({id:'centuries',title:'Par siècle',icon:'clock',span:8,body:S=>{
+stWidget({id:'continents',title:'Continents',icon:'globe',off:true,body:S=>donut(stBucket(S.L,i=>contOf(i)))});
+stWidget({id:'centuries',title:'Par siècle',icon:'clock',span:8,off:true,body:S=>{
  const m=tally(S.L.filter(hasYear),i=>Math.sign(+i.year||1)*Math.ceil(Math.abs(+i.year)/100||1),qtyOf).sort((a,b)=>a[0]-b[0]);
  return columns(m.map(([c,n])=>[(c<0?'−':'')+Math.abs(c)+'e s.',n]))}});
 stWidget({id:'grades',title:'Par état de conservation',icon:'shield',body:S=>donut(stBucket(S.L,i=>i.grade))});
@@ -142,12 +173,28 @@ function viewStatsW(){
   return `<section class="dcard glass sbw" data-w="${w.id}" ${edit?'draggable="true"':''} style="--sp:${w.span};--rw:1"><h3 class="wh"><span>${edit?`<span class="hwgrip">${ic('drag',14)}</span> `:''}${ic(w.icon,14)} ${w.title}</span>${ctl}</h3>${body}</section>`}).join('');
  const hid=ST_W.filter(w=>stHidden(w.id)&&vis(w));
  const tray=edit?`<section class="panel glass" style="margin-bottom:14px"><h3>Widgets disponibles</h3><p class="muted small" style="margin-bottom:8px">Glissez les cartes (ou utilisez les flèches) pour les réordonner, masquez avec la croix, ajoutez ci-dessous.</p><div class="chips">${hid.map(w=>`<button class="chip" data-act="stShow" data-id="${w.id}">${ic('plus',12)} ${w.title}</button>`).join('')||'<span class="muted small">Tous les widgets sont affichés.</span>'}</div><div class="actions" style="margin-top:8px"><button class="btn sm" data-act="stReset">Rétablir la disposition d’origine</button></div></section>`:'';
- return `<header class="head"><h1>Statistiques</h1><div class="actions">${v?'':`<button class="btn ${edit?'primary':''}" data-act="stEdit">${ic(edit?'check':'sliders',16)} ${edit?'Terminé':'Personnaliser'}</button>`}</div></header>
- <div class="kpis"><div class="kpi glass"><b>${tot}</b><span>exemplaires (${L.length} entrées)</span></div><div class="kpi glass"><b>${new Set(L.map(i=>i.country).filter(Boolean)).size}</b><span>pays</span></div>
- ${v?'':`<div class="kpi glass"><b>${fmtMoney(paid)}</b><span>investi</span></div>`}${hv?'':`<div class="kpi glass"><b>${fmtMoney(val)}</b><span>valeur estimée${gain!==null&&!v?` (${gain>0?'+':''}${gain} %)`:''}</span></div>`}</div>
+ return `<header class="head"><div><h1>Statistiques</h1><p class="sub">La collection en chiffres : sa géographie, ses époques, ses dynasties, sa valeur.</p></div><div class="actions">${v?'':`<button class="btn ${edit?'primary':''}" data-act="stEdit">${ic(edit?'check':'sliders',16)} ${edit?'Terminé':'Personnaliser'}</button>`}</div></header>
+ ${stKpis(S,paid,val,gain)}
  ${tray}<div class="dash ${edit?'editing':''}">${cards}</div>`;
 }
 EXT.views.stats=viewStatsW;
+function stKpis(S,paid,val,gain){
+ const L=S.L,cs=new Set(L.map(i=>i.country).filter(Boolean)),ct=new Set([...cs].map(c=>CONT[c]).filter(Boolean)),cent=new Set(L.filter(hasYear).map(i=>{const y=+i.year;return y>0?Math.ceil(y/100):-Math.ceil(-y/100||1)}));
+ const ds=dynData(L).length,rul=new Set(L.map(i=>(xRuler(i)||{}).n).filter(Boolean)).size,mt=new Set(L.map(i=>norm((typeof markCity==='function'&&markCity(i))||i.mint)).filter(Boolean)).size;
+ const k=(i_,v,l,c,x='')=>`<div class="skpi glass" style="--c:${c}"><span class="ski">${ic(i_,17)}</span><b>${v}</b><span>${l}</span>${x}</div>`;
+ return `<div class="skpis">${k('layers',S.tot,`exemplaires · ${pl(L.length,'fiche','fiches')}`,'#2f8a78')}${k('globe',cs.size,`pays sur ${COUNTRIES.length}`,'#4b8bd6',`<i class="skb"><i style="width:${Math.round(cs.size/COUNTRIES.length*100)}%"></i></i>`)}${k('pin',ct.size+'<small>/5</small>','continents','#3aa5b5')}${k('clock',cent.size,'siècles','#c49a3a')}${k('tree',ds,'dynasties','#b4573e')}${k('star',rul,'souverains','#8768bd')}${k('pin',mt,'ateliers','#e0b04a')}
+ ${S.v?'':k('receipt',fmtMoney(paid),'investi','#7d8288')}${S.hv?'':k('chart',fmtMoney(val),`valeur estimée${gain!==null&&!S.v?` · ${gain>0?'+':''}${gain} %`:''}`,'#4f9a6a')}</div>`;
+}
+async function stMapDraw(){
+ const el=$('#stMap');if(!el||!window.d3)return;let feats;try{feats=await loadWorld()}catch(e){el.innerHTML='<p class="muted small">Carte indisponible.</p>';return}if(!el.isConnected)return;
+ const st=new Map();stOwned().forEach(i=>{if(i.country)st.set(i.country,(st.get(i.country)||0)+qtyOf(i))});const mx=Math.max(1,...st.values());
+ const W=el.clientWidth||700,H=Math.round(W*.5),proj=d3.geoNaturalEarth1().fitExtent([[2,2],[W-2,H-2]],{type:'Sphere'}),path=d3.geoPath(proj),op=d3.scaleSqrt().domain([0,mx]).range([.3,1]);
+ el.innerHTML='';const svg=d3.select(el).append('svg').attr('viewBox',`0 0 ${W} ${H}`).attr('width','100%');
+ svg.append('path').datum({type:'Sphere'}).attr('class','xsphere').attr('d',path);
+ svg.append('g').selectAll('path').data(feats).join('path').attr('class',d=>'xc'+(st.has(d.code)?' has':'')).attr('d',path).attr('fill-opacity',d=>st.has(d.code)?op(st.get(d.code)):1)
+  .on('click',(e,d)=>{if(st.has(d.code))go('collection',{filters:{country:d.code}})}).append('title').text(d=>`${cname(d.code)||''}${st.has(d.code)?' · '+st.get(d.code):''}`);
+}
+EXT.after.stats=stMapDraw;
 
 Object.assign(ACT,{
  stEdit:()=>{ui.statsEdit=!ui.statsEdit;render()},
@@ -156,6 +203,7 @@ Object.assign(ACT,{
  stMove:t=>{const d=sd(),ids=stLayout().map(w=>w.id),i=ids.indexOf(t.dataset.id),j=i+(+t.dataset.d);if(i<0||j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];d.order=ids;stSave()},
  stReset:()=>{state.settings.dash.stats={order:[],hidden:[],shown:[]};stSave()},
  stTag:t=>go('collection',{filters:{tag:t.dataset.v}}),
+ stDyn:()=>{HS.tab='dyn';go('histoire')},
 });
 let ST_DRAG=null;
 document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('.sbw[draggable=true]');if(!c)return;ST_DRAG=c.dataset.w;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',ST_DRAG);c.classList.add('hwdrag')});
